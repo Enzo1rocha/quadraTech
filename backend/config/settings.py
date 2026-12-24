@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'apps.help_center',
     'apps.classes',
     'apps.activity_logs',
+    'apps.dashboard',
     'drf_spectacular',
 ]
 
@@ -81,7 +82,9 @@ REST_FRAMEWORK = {
     
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend'
-    ]
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'core.pagination.StandardResultsSetPagination',
+    'PAGE_SIZE': 20,
 
 }
 
