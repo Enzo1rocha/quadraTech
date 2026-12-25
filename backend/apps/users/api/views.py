@@ -3,11 +3,6 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 
 from apps.users.permissions import (
-    IsAdmin,
-    IsTeacher,
-    IsDirector,
-    IsSupport,
-    IsAdminOrSelf,
     CanManageUsers,
     CanCreateUserWithRole,
     CanEditUser,

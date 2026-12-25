@@ -3,6 +3,7 @@ from rest_framework import serializers
 from apps.users.models import User
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
+from rest_framework.exceptions import PermissionDenied
 
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
@@ -99,7 +100,29 @@ class UpdateUserSerializer(serializers.ModelSerializer):
             'position',
             'telephone',
             'profile_image_url',
+            'role',
         ]
+
+    def validate_role(self, value):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            raise PermissionDenied('Autenticação necessária.')
+
+        if request.user.role != 'ADMIN':
+            raise PermissionDenied(
+                'Apenas administradores podem alterar o papel de um usuário.'
+            )
+
+        if self.instance and self.instance.id == request.user.id:
+            # No-op: enviar o mesmo papel do usuário é permitido
+            # (ex.: frontend envia todos os campos no PATCH).
+            if self.instance.role == value:
+                return value
+            raise PermissionDenied(
+                'Você não pode alterar seu próprio papel.'
+            )
+
+        return value
     
 class MessageSerializer(serializers.Serializer):
     message = serializers.CharField()
