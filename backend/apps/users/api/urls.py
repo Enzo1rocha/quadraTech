@@ -6,10 +6,7 @@ from .views import (
     RefreshView,
     UserListCreateView,
     UserDetailView,
-    UserDeactivateView,
-    
-    
-    
+    UserDeactivateView,  
 )
 
 urlpatterns = [

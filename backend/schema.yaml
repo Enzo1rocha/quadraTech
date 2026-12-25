@@ -1,0 +1,2858 @@
+openapi: 3.0.3
+info:
+  title: QuadraTech API
+  version: 1.0.0
+  description: API para gerenciamento de quadras esportivas
+paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      summary: Login do usuário
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      summary: Logout do usuário
+      tags:
+      - auth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      summary: Retorna os dados do usuário autenticado
+      tags:
+      - auth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/auth/refresh/:
+    post:
+      operationId: auth_refresh_create
+      summary: Renovação do token
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/auth/users/:
+    get:
+      operationId: auth_users_list
+      summary: Lista de usuários e criação de usuário
+      tags:
+      - auth
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserList'
+          description: ''
+    post:
+      operationId: auth_users_create
+      summary: Lista de usuários e criação de usuário
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateUser'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateUser'
+          description: ''
+  /api/auth/users/{id}/:
+    get:
+      operationId: auth_users_retrieve
+      summary: Detalhes do usuário e atualização
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      responses:
+        '200':
+          description: No response body
+    put:
+      operationId: auth_users_update
+      summary: Detalhes do usuário e atualização
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UpdateUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UpdateUser'
+        required: true
+      responses:
+        '200':
+          description: No response body
+    patch:
+      operationId: auth_users_partial_update
+      summary: Detalhes do usuário e atualização
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateUser'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateUser'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateUser'
+      responses:
+        '200':
+          description: No response body
+  /api/auth/users/{id}/deactivate/:
+    delete:
+      operationId: auth_users_deactivate_destroy
+      summary: Desativa um usuário
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      responses:
+        '204':
+          description: No response body
+  /api/class-shifts/:
+    get:
+      operationId: class_shifts_list
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+    post:
+      operationId: class_shifts_create
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+  /api/class-shifts/{id}/:
+    get:
+      operationId: class_shifts_retrieve
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+    put:
+      operationId: class_shifts_update
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClassShift'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+    patch:
+      operationId: class_shifts_partial_update
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClassShift'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClassShift'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClassShift'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+    delete:
+      operationId: class_shifts_destroy
+      description: Permite criar, listar, atualizar e deletar os turnos de aulas disponíveis
+        no sistema, como MANHA, TARDE e NOITE.
+      summary: Gerenciar turnos de aulas
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno de aula (para atualização ou deleção)
+        required: true
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Nome do turno de aula (ex: MANHA, TARDE, NOITE)'
+        required: true
+      tags:
+      - classes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassShift'
+          description: Turnos de aulas listados ou detalhes do turno atualizado.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassShift'
+          description: Turno de aula criado com sucesso.
+        '400':
+          description: Dados inválidos fornecidos para criação ou atualização do turno
+            de aula.
+        '404':
+          description: Turno de aula não encontrado para atualização ou deleção.
+  /api/classes/:
+    get:
+      operationId: classes_list
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Class'
+          description: ''
+    post:
+      operationId: classes_create
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Class'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Class'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Class'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+          description: ''
+  /api/classes/{id}/:
+    get:
+      operationId: classes_retrieve
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+          description: ''
+    put:
+      operationId: classes_update
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Class'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Class'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Class'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+          description: ''
+    patch:
+      operationId: classes_partial_update
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClass'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClass'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClass'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Class'
+          description: ''
+    delete:
+      operationId: classes_destroy
+      description: Permite criar, listar, atualizar e deletar as turmas disponíveis
+        no sistema, incluindo detalhes como nome, descrição, número de alunos, dias
+        da semana e horários.
+      summary: Gerenciar Turmas
+      parameters:
+      - in: query
+        name: acronym_and_year
+        schema:
+          type: string
+        description: 'Acrônimo e ano da turma (ex: "FUT-2023")'
+        required: true
+      - in: query
+        name: class_days
+        schema:
+          type: array
+          items:
+            type: string
+        description: 'Dias da semana em que a turma ocorre (ex: ["MON", "WED", "FRI"])'
+        required: true
+      - in: query
+        name: course_name
+        schema:
+          type: string
+        description: 'Nome do curso (ex: "Futebol")'
+        required: true
+      - in: query
+        name: end_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de término da turma (ex: "16:00:00")'
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: ID da turma (para atualização ou deleção)
+        required: true
+      - in: query
+        name: number_of_students
+        schema:
+          type: integer
+        description: Número de alunos na turma
+        required: true
+      - in: query
+        name: shift
+        schema:
+          type: string
+          format: uuid
+        description: ID do turno da turma (referência para ClassShift)
+        required: true
+      - in: query
+        name: start_time
+        schema:
+          type: string
+          format: time
+        description: 'Horário de início da turma (ex: "14:00:00")'
+        required: true
+      tags:
+      - classes
+      responses:
+        '204':
+          description: No response body
+  /api/dashboard/:
+    get:
+      operationId: dashboard_retrieve
+      description: Retorna dados agregados para exibição no dashboard, como número
+        de reservas, classes ativas, quadras disponíveis, materiais em uso e atividades
+        recentes.
+      summary: Obter dados para o dashboard
+      tags:
+      - dashboard
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+              examples:
+                ExemploDeDashboard:
+                  value:
+                    today_reservations: 12
+                    active_classes: 5
+                    available_venues: 3
+                    materials_in_use: 8
+                    recent_activities:
+                    - description: Nova reserva criada para a Quadra 1
+                      icon: "\U0001F4C5"
+                      created_at: '2026-05-10T14:30:00Z'
+                      user: João Silva
+                    - description: Material 'Bola de Basquete' atualizado
+                      icon: "\U0001F3C0"
+                      created_at: '2026-05-10T13:15:00Z'
+                      user: Maria Souza
+                  summary: Exemplo de Dashboard
+                  description: Retorno típico ao carregar a página inicial do Dashboard.
+          description: Dados agregados do Dashboard
+        '401':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+              examples:
+                ErroDeAutenticação:
+                  value:
+                    detail: As credenciais de autenticação não foram fornecidas.
+                  summary: Erro de Autenticação
+          description: Usuário não autenticado
+  /api/materials/:
+    get:
+      operationId: materials_list
+      summary: Listar materiais
+      tags:
+      - materials
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Material'
+          description: ''
+    post:
+      operationId: materials_create
+      summary: Criar um novo material
+      tags:
+      - materials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+  /api/materials/{id}/:
+    get:
+      operationId: materials_retrieve
+      summary: Visualizar um material específico
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este material.
+        required: true
+      tags:
+      - materials
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+    put:
+      operationId: materials_update
+      summary: Atualizar um material existente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este material.
+        required: true
+      tags:
+      - materials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+    patch:
+      operationId: materials_partial_update
+      summary: Atualizar parcialmente um material
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este material.
+        required: true
+      tags:
+      - materials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+    delete:
+      operationId: materials_destroy
+      summary: Deletar um material
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este material.
+        required: true
+      tags:
+      - materials
+      responses:
+        '204':
+          description: No response body
+  /api/notice-durations/:
+    get:
+      operationId: notice_durations_list
+      tags:
+      - notice-durations
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoticeDuration'
+          description: ''
+    post:
+      operationId: notice_durations_create
+      tags:
+      - notice-durations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeDuration'
+          description: ''
+  /api/notice-durations/{id}/:
+    get:
+      operationId: notice_durations_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice duration.
+        required: true
+      tags:
+      - notice-durations
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeDuration'
+          description: ''
+    put:
+      operationId: notice_durations_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice duration.
+        required: true
+      tags:
+      - notice-durations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NoticeDuration'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeDuration'
+          description: ''
+    patch:
+      operationId: notice_durations_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice duration.
+        required: true
+      tags:
+      - notice-durations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeDuration'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeDuration'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeDuration'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeDuration'
+          description: ''
+    delete:
+      operationId: notice_durations_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice duration.
+        required: true
+      tags:
+      - notice-durations
+      responses:
+        '204':
+          description: No response body
+  /api/notice-types/:
+    get:
+      operationId: notice_types_list
+      tags:
+      - notice-types
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoticeType'
+          description: ''
+    post:
+      operationId: notice_types_create
+      tags:
+      - notice-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeType'
+          description: ''
+  /api/notice-types/{id}/:
+    get:
+      operationId: notice_types_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice type.
+        required: true
+      tags:
+      - notice-types
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeType'
+          description: ''
+    put:
+      operationId: notice_types_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice type.
+        required: true
+      tags:
+      - notice-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NoticeType'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeType'
+          description: ''
+    patch:
+      operationId: notice_types_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice type.
+        required: true
+      tags:
+      - notice-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNoticeType'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeType'
+          description: ''
+    delete:
+      operationId: notice_types_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice type.
+        required: true
+      tags:
+      - notice-types
+      responses:
+        '204':
+          description: No response body
+  /api/notices/:
+    get:
+      operationId: notices_list
+      parameters:
+      - in: query
+        name: active
+        schema:
+          type: boolean
+      - in: query
+        name: author
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      - in: query
+        name: type
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - notices
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notice'
+          description: ''
+    post:
+      operationId: notices_create
+      tags:
+      - notices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Notice'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+          description: ''
+  /api/notices/{id}/:
+    get:
+      operationId: notices_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice.
+        required: true
+      tags:
+      - notices
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+          description: ''
+    put:
+      operationId: notices_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice.
+        required: true
+      tags:
+      - notices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Notice'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+          description: ''
+    patch:
+      operationId: notices_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice.
+        required: true
+      tags:
+      - notices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNotice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNotice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNotice'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+          description: ''
+    delete:
+      operationId: notices_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este notice.
+        required: true
+      tags:
+      - notices
+      responses:
+        '204':
+          description: No response body
+  /api/reservations/:
+    get:
+      operationId: reservations_list
+      tags:
+      - reservations
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReservationCreate'
+          description: ''
+    post:
+      operationId: reservations_create
+      tags:
+      - reservations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReservationCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReservationCreate'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationCreate'
+          description: ''
+  /api/reservations/{id}/cancel/:
+    post:
+      operationId: reservations_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - reservations
+      responses:
+        '200':
+          description: No response body
+  /api/reservations/calendar/:
+    get:
+      operationId: reservations_calendar_retrieve
+      summary: Visualizar reservas em formato de calendário
+      parameters:
+      - in: query
+        name: end_date
+        schema:
+          type: string
+          format: date
+        description: Data final (YYYY-MM-DD)
+        required: true
+      - in: query
+        name: start_date
+        schema:
+          type: string
+          format: date
+        description: Data inicial (YYYY-MM-DD)
+        required: true
+      - in: query
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        description: ID do usuário para filtrar
+      - in: query
+        name: venue_id
+        schema:
+          type: string
+          format: uuid
+        description: ID do local para filtrar
+      tags:
+      - reservations
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+              examples:
+                ExemploDeRetornoDoCalendário:
+                  value:
+                    YYYY-MM-DD:
+                      HH:MM:
+                      - id: UUID
+                        title: Treino Futsal
+                        start_time: HH:MM:SS
+                        end_time: HH:MM:SS
+                        status: SCHEDULED
+                        user:
+                          id: UUID
+                          name: Responsável pela reserva
+                        venue:
+                          id: UUID
+                          name: Quadra 2
+                          icon: $
+                        class:
+                          id: UUID
+                          name: CLASS
+                  summary: Calendário com 1 dia e 2 horários
+                  description: Retorna um dicionário onde a chave primária é a data
+                    (YYYY-MM-DD), a secundária é a hora (HH:MM), contendo uma lista
+                    de reservas.
+          description: Calendário de reservas agrupado por data e hora
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+              examples:
+                ErroDeIntervaloDeDatas:
+                  value:
+                    detail: start_date deve ser menor ou igual a end_date.
+                  summary: Erro de Intervalo de Datas
+          description: Erro de validação nos parâmetros
+  /api/venue-statuses/:
+    get:
+      operationId: venue_statuses_list
+      summary: Listar status dos locais
+      tags:
+      - venues-status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VenueStatus'
+          description: ''
+    post:
+      operationId: venue_statuses_create
+      summary: Criar um novo status
+      tags:
+      - venues-status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueStatus'
+          description: ''
+  /api/venue-statuses/{id}/:
+    get:
+      operationId: venue_statuses_retrieve
+      summary: Visualizar um status específico
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue status.
+        required: true
+      tags:
+      - venues-status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueStatus'
+          description: ''
+    put:
+      operationId: venue_statuses_update
+      summary: Atualizar um status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue status.
+        required: true
+      tags:
+      - venues-status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueStatus'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueStatus'
+          description: ''
+    patch:
+      operationId: venue_statuses_partial_update
+      summary: Atualizar parcialmente um status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue status.
+        required: true
+      tags:
+      - venues-status
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueStatus'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueStatus'
+          description: ''
+    delete:
+      operationId: venue_statuses_destroy
+      summary: Deletar um status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue status.
+        required: true
+      tags:
+      - venues-status
+      responses:
+        '204':
+          description: No response body
+  /api/venue-types/:
+    get:
+      operationId: venue_types_list
+      summary: Listar tipos de locais
+      tags:
+      - venues-types
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VenueType'
+          description: ''
+    post:
+      operationId: venue_types_create
+      summary: Criar um novo tipo de local
+      tags:
+      - venues-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueType'
+          description: ''
+  /api/venue-types/{id}/:
+    get:
+      operationId: venue_types_retrieve
+      summary: Visualizar um tipo específico
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue type.
+        required: true
+      tags:
+      - venues-types
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueType'
+          description: ''
+    put:
+      operationId: venue_types_update
+      summary: Atualizar um tipo de local
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue type.
+        required: true
+      tags:
+      - venues-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VenueType'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueType'
+          description: ''
+    patch:
+      operationId: venue_types_partial_update
+      summary: Atualizar parcialmente um tipo de local
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue type.
+        required: true
+      tags:
+      - venues-types
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueType'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueType'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedVenueType'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VenueType'
+          description: ''
+    delete:
+      operationId: venue_types_destroy
+      summary: Deletar um tipo de local
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue type.
+        required: true
+      tags:
+      - venues-types
+      responses:
+        '204':
+          description: No response body
+  /api/venues/:
+    get:
+      operationId: venues_list
+      summary: Listar locais
+      parameters:
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 'Filtrar por nome do local (ex: "Quadra Poliesportiva")'
+      - in: query
+        name: venue_status
+        schema:
+          type: string
+        description: Filtrar por status do local
+      - in: query
+        name: venue_type
+        schema:
+          type: string
+        description: Filtrar por tipo de local
+      tags:
+      - venues
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Venue'
+          description: ''
+    post:
+      operationId: venues_create
+      summary: Criar um novo local
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Venue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Venue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Venue'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+          description: ''
+  /api/venues/{id}/:
+    get:
+      operationId: venues_retrieve
+      summary: Visualizar um local específico
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue.
+        required: true
+      tags:
+      - venues
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+          description: ''
+    put:
+      operationId: venues_update
+      summary: Atualizar um local existente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue.
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Venue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Venue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Venue'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+          description: ''
+    patch:
+      operationId: venues_partial_update
+      summary: Atualizar parcialmente um local
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue.
+        required: true
+      tags:
+      - venues
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedVenue'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedVenue'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedVenue'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Venue'
+          description: ''
+    delete:
+      operationId: venues_destroy
+      summary: Deletar um local
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Um string UUID que identifica este venue.
+        required: true
+      tags:
+      - venues
+      responses:
+        '204':
+          description: No response body
+components:
+  schemas:
+    Class:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        acronym_and_year:
+          type: string
+          maxLength: 30
+        course_name:
+          type: string
+          maxLength: 100
+        number_of_students:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        class_days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassDaysEnum'
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        shift:
+          type: string
+          format: uuid
+      required:
+      - acronym_and_year
+      - course_name
+      - created_at
+      - end_time
+      - id
+      - number_of_students
+      - shift
+      - start_time
+      - updated_at
+    ClassDaysEnum:
+      enum:
+      - MON
+      - TUE
+      - WED
+      - THU
+      - FRI
+      - SAT
+      - SUN
+      type: string
+      description: |-
+        * `MON` - Segunda
+        * `TUE` - Terça
+        * `WED` - Quarta
+        * `THU` - Quinta
+        * `FRI` - Sexta
+        * `SAT` - Sábado
+        * `SUN` - Domingo
+    ClassShift:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/ClassShiftNameEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+    ClassShiftNameEnum:
+      enum:
+      - MORNING
+      - AFTERNOON
+      - EVENING
+      - INTEGRAL
+      type: string
+      description: |-
+        * `MORNING` - Manhã
+        * `AFTERNOON` - Tarde
+        * `EVENING` - Noite
+        * `INTEGRAL` - Integral
+    CreateUser:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          writeOnly: true
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        position:
+          type: string
+          maxLength: 100
+        telephone:
+          type: string
+          maxLength: 20
+      required:
+      - email
+      - name
+      - password
+      - position
+      - telephone
+    DashboardRecentActivity:
+      type: object
+      properties:
+        description:
+          type: string
+        icon:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        user:
+          type: string
+          nullable: true
+      required:
+      - created_at
+      - description
+      - icon
+      - user
+    DashboardResponse:
+      type: object
+      properties:
+        today_reservations:
+          type: integer
+        active_classes:
+          type: integer
+        available_venues:
+          type: integer
+        materials_in_use:
+          type: integer
+        recent_activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardRecentActivity'
+      required:
+      - active_classes
+      - available_venues
+      - materials_in_use
+      - recent_activities
+      - today_reservations
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - password
+    Material:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 50
+        icon:
+          type: string
+          maxLength: 10
+        total_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        available_quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - available_quantity
+      - created_at
+      - icon
+      - id
+      - name
+      - total_quantity
+      - updated_at
+    MaterialRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 'Nome do material: "Bola de Futsal"'
+        icon:
+          type: string
+          description: 'Icone do material: ⚽'
+      required:
+      - name
+    Me:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        position:
+          type: string
+          maxLength: 100
+        telephone:
+          type: string
+          maxLength: 20
+        profile_image_url:
+          type: string
+          format: uri
+          nullable: true
+          maxLength: 200
+      required:
+      - email
+      - id
+      - name
+      - position
+      - telephone
+    Message:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    Notice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        description:
+          type: string
+        is_active:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        author:
+          type: string
+          format: uuid
+          readOnly: true
+        type:
+          type: string
+          format: uuid
+        duration:
+          type: string
+          format: uuid
+      required:
+      - author
+      - created_at
+      - description
+      - duration
+      - expires_at
+      - id
+      - title
+      - type
+      - updated_at
+    NoticeDuration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 15
+        duration_hours:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - duration_hours
+      - id
+      - name
+    NoticeType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 50
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
+    PatchedClass:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        acronym_and_year:
+          type: string
+          maxLength: 30
+        course_name:
+          type: string
+          maxLength: 100
+        number_of_students:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        class_days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassDaysEnum'
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        shift:
+          type: string
+          format: uuid
+    PatchedClassShift:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/ClassShiftNameEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedMaterialRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 'Nome do material: "Bola de Futsal"'
+        icon:
+          type: string
+          description: 'Icone do material: ⚽'
+    PatchedNotice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        description:
+          type: string
+        is_active:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        author:
+          type: string
+          format: uuid
+          readOnly: true
+        type:
+          type: string
+          format: uuid
+        duration:
+          type: string
+          format: uuid
+    PatchedNoticeDuration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 15
+        duration_hours:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedNoticeType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 50
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedUpdateUser:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        position:
+          type: string
+          maxLength: 100
+        telephone:
+          type: string
+          maxLength: 20
+        profile_image_url:
+          type: string
+          format: uri
+          nullable: true
+          maxLength: 200
+    PatchedVenue:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          maxLength: 10
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        venue_type:
+          type: string
+          format: uuid
+        venue_status:
+          type: string
+          format: uuid
+    PatchedVenueStatus:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/VenueStatusNameEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedVenueType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 50
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    ReservationCreate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          nullable: true
+          maxLength: 100
+        user:
+          type: string
+          format: uuid
+        venue:
+          type: string
+          format: uuid
+        class_obj:
+          type: string
+          format: uuid
+        reservation_date:
+          type: string
+          format: date
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationMaterial'
+      required:
+      - class_obj
+      - end_time
+      - id
+      - reservation_date
+      - start_time
+      - user
+      - venue
+    ReservationMaterial:
+      type: object
+      properties:
+        material_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+      required:
+      - material_id
+      - quantity
+    RoleEnum:
+      enum:
+      - ADMIN
+      - DIRECTOR
+      - TEACHER
+      - SUPPORT
+      type: string
+      description: |-
+        * `ADMIN` - Administrador
+        * `DIRECTOR` - Diretoria
+        * `TEACHER` - Professor
+        * `SUPPORT` - Suporte
+    UpdateUser:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        position:
+          type: string
+          maxLength: 100
+        telephone:
+          type: string
+          maxLength: 20
+        profile_image_url:
+          type: string
+          format: uri
+          nullable: true
+          maxLength: 200
+      required:
+      - name
+      - position
+      - telephone
+    UserList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        position:
+          type: string
+          maxLength: 100
+        is_active:
+          type: boolean
+      required:
+      - email
+      - id
+      - name
+      - position
+    Venue:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          maxLength: 10
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        venue_type:
+          type: string
+          format: uuid
+        venue_status:
+          type: string
+          format: uuid
+      required:
+      - created_at
+      - icon
+      - id
+      - name
+      - updated_at
+      - venue_status
+      - venue_type
+    VenueStatus:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/VenueStatusNameEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+    VenueStatusNameEnum:
+      enum:
+      - OPERATIONAL
+      - MAINTENANCE
+      - BLOCKED
+      type: string
+      description: |-
+        * `OPERATIONAL` - Operacional
+        * `MAINTENANCE` - Em manutenção
+        * `BLOCKED` - Bloqueada
+    VenueType:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 50
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
