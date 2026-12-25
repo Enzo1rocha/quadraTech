@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: aa68422c-117d-4a4d-90a7-e43ee9474823
+
+localResources:
+  specs:
+    - ../backend/schema.yaml

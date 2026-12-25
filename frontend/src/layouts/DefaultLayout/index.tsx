@@ -1,50 +1,48 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import { Sidebar } from '../../components/Sidebar'; // Ajuste o caminho se necessário
-import { 
-  LayoutContainer, 
-  MainWrapper, 
-  MobileHeader, 
-  MenuButton, 
-  ContentArea 
-} from './styles';
+import { Sidebar } from '../../components/Sidebar';
 
 export function DefaultLayout() {
-  // Estado que controla se o menu do celular está aberto
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   return (
-    <LayoutContainer>
-      {/* Passamos o estado e a função de fechar para a Sidebar */}
-      <Sidebar 
-        isOpen={isSidebarOpen} 
-        onClose={() => setIsSidebarOpen(false)} 
+    <div className="flex h-screen w-screen overflow-hidden bg-background">
+      <Sidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
       />
-      
-      <MainWrapper>
-        {/* Este header só é visível no Mobile */}
-        <MobileHeader>
-          <div className="logo">
-            <div />
+
+      <div className="flex h-screen flex-1 flex-col overflow-hidden">
+        {/* Header mobile */}
+        <header className="hidden items-center justify-between border-b border-black/5 bg-surface px-5 py-4 max-md:flex">
+          <div className="flex items-center gap-2.5 text-xl font-extrabold text-primary">
+            <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-primary to-primary-hover" />
             <span>QuadraTech</span>
           </div>
-          
-          {/* Botão Hamburger para abrir o menu */}
-          <MenuButton onClick={() => setIsSidebarOpen(true)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="26" height="26">
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
+          <button
+            onClick={() => setIsSidebarOpen(true)}
+            className="flex items-center justify-center bg-transparent p-1 text-text"
+            aria-label="Abrir menu"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              width="26"
+              height="26"
+            >
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
-          </MenuButton>
-        </MobileHeader>
+          </button>
+        </header>
 
-        {/* Aqui é onde as páginas (Dashboard, Configurações, etc) são renderizadas */}
-        <ContentArea>
+        <main className="flex-1 overflow-y-auto p-10 max-md:p-5">
           <Outlet />
-        </ContentArea>
-      </MainWrapper>
-
-    </LayoutContainer>
+        </main>
+      </div>
+    </div>
   );
 }
