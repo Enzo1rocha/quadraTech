@@ -107,16 +107,18 @@ class CanEditUser(BasePermission):
 class CanDeactivateUser(BasePermission):
     """
     Object-level para DELETE (desativação lógica).
-    - ADMIN: qualquer usuário.
+    - Ninguém desativa a si mesmo (evita lock-out acidental).
+    - ADMIN: qualquer outro usuário.
     - DIRECTOR: TEACHER/SUPPORT.
-    - Sem self-deactivate (ninguém desativa a si mesmo).
     - TEACHER e SUPPORT: não desativam ninguém.
 
-    Ref: SRS seção 4 — "Desativar usuário" não inclui TEACHER/SUPPORT.
+    Ref: SRS seção 4.
     """
     PROTECTED_ROLES = ('ADMIN', 'DIRECTOR')
 
     def has_object_permission(self, request, view, obj):
+        if obj == request.user:
+            return False
         if request.user.role == 'ADMIN':
             return True
         if request.user.role == 'DIRECTOR':
