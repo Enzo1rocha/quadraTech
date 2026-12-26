@@ -23,8 +23,8 @@ import {
   Table,
   TablePagination,
   TableSkeleton,
-  useToast,
 } from '../../components/ui';
+import { useToast } from '../../components/ui/Toast/ToastContext';
 
 export default function DesignSystem() {
   const toast = useToast();

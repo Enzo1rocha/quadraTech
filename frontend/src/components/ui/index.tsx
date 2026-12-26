@@ -28,7 +28,6 @@ export { Modal } from './Modal/Modal';
 export type { ModalProps, ModalSize } from './Modal/Modal';
 
 export { ToastProvider } from './Toast/Toast';
-export { useToast } from './Toast/ToastContext';
 export type { Toast, ToastVariant } from './Toast/ToastContext';
 
 export {
