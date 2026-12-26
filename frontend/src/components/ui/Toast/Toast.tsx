@@ -1,38 +1,22 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
+
 import { createPortal } from 'react-dom';
 import { cn } from '../../../lib/cn';
 
-export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
+import {
+  ToastContext,
+  type Toast,
+  type ToastContextValue,
+  type ToastVariant,
+} from './ToastContext';
 
-export interface Toast {
-  id: string;
-  variant: ToastVariant;
-  title?: string;
-  description?: string;
-  duration: number;
-}
 
-interface ToastContextValue {
-  toasts: Toast[];
-  push: (
-    input: Omit<Toast, 'id' | 'duration'> & { duration?: number },
-  ) => string;
-  dismiss: (id: string) => void;
-  success: (title: string, description?: string) => string;
-  error: (title: string, description?: string) => string;
-  info: (title: string, description?: string) => string;
-  warning: (title: string, description?: string) => string;
-}
-
-const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 const DEFAULT_DURATION = 5000;
 const MAX_TOASTS = 5;
 
@@ -86,7 +70,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {createPortal(
-        <div className="pointer-events-none fixed top-4 right-4 z-[1200] flex w-full max-w-sm flex-col gap-3">
+        <div className="pointer-events-none fixed top-4 right-4 z-1200 flex w-full max-w-sm flex-col gap-3">
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} />
           ))}
@@ -95,14 +79,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       )}
     </ToastContext.Provider>
   );
-}
-
-export function useToast(): ToastContextValue {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error('useToast deve ser usado dentro de <ToastProvider>');
-  }
-  return ctx;
 }
 
 const variantClasses: Record<ToastVariant, string> = {
@@ -163,7 +139,7 @@ function ToastItem({
         variantClasses[toast.variant],
       )}
     >
-      <div className="flex-shrink-0">{iconMap[toast.variant]}</div>
+      <div className="shrink-0">{iconMap[toast.variant]}</div>
       <div className="flex flex-1 flex-col gap-0.5">
         {toast.title && <strong className="text-sm font-semibold">{toast.title}</strong>}
         {toast.description && (
@@ -173,7 +149,7 @@ function ToastItem({
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
-        className="flex-shrink-0 rounded p-1 opacity-60 transition-opacity hover:opacity-100"
+        className="shrink-0 rounded p-1 opacity-60 transition-opacity hover:opacity-100"
         aria-label="Fechar notificação"
       >
         <svg

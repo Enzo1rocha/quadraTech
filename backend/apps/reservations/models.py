@@ -74,7 +74,7 @@ class Reservation(models.Model):
             return self.StatusChoices.ONGOING
         else:
             return self.StatusChoices.DONE
-    
+
 
 class ReservationMaterial(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

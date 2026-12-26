@@ -25,7 +25,7 @@ class ActivityLog(models.Model):
         RESERVATION = 'RESERVATION', 'Reserva'
         USER = 'USER', 'Usuário'
         VENUE = 'VENUE', 'Local/Espaço'
-        
+
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -42,12 +42,12 @@ class ActivityLog(models.Model):
         max_length=30,
         choices=ActionChoices.choices
     )
-    
+
     entity_type = models.CharField(
         max_length=30,
         choices=EntityChoices.choices
     )
-    
+
     entity_id = models.UUIDField()
 
     description = models.TextField()
@@ -60,5 +60,5 @@ class ActivityLog(models.Model):
     def __str__(self):
         action_label = dict(self.ActionChoices.choices).get(self.action_type, self.action_type)
         entity_label = dict(self.EntityChoices.choices).get(self.entity_type, self.entity_type)
-        
+
         return f"{action_label} - {entity_label}"

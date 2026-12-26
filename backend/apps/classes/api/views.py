@@ -1,11 +1,10 @@
 from rest_framework.viewsets import ModelViewSet
 from apps.classes.models import Class, ClassShift
 from .serializers import ClassSerializer, ClassShiftSerializer
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiTypes
 from rest_framework.permissions import IsAuthenticated
 from apps.users.permissions import (
     IsAdmin,
-    IsTeacher,
     IsDirector,
     IsSupport
 )
@@ -73,20 +72,20 @@ from apps.users.permissions import (
             required=True,
             type=OpenApiTypes.TIME,
         )
-        
+
     ]
 )
 class ClassViewSet(ModelViewSet):
     queryset = Class.objects.select_related('shift').all()
     serializer_class = ClassSerializer
-    
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport | IsDirector)]
-            
+
         return [permission() for permission in permission_classes]
 
 
@@ -125,21 +124,20 @@ class ClassViewSet(ModelViewSet):
         404: OpenApiResponse(
             description='Turno de aula não encontrado para atualização ou deleção.'
         )
-        
+
     },
 )
 class ClassShiftViewSet(ModelViewSet):
     queryset = ClassShift.objects.all()
     serializer_class = ClassShiftSerializer
-    
-    
+
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport | IsDirector)]
-            
+
         return [permission() for permission in permission_classes]
-    
-    
+

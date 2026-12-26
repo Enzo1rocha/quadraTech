@@ -27,8 +27,8 @@ export type { EmptyStateProps } from './EmptyState/EmptyState';
 export { Modal } from './Modal/Modal';
 export type { ModalProps, ModalSize } from './Modal/Modal';
 
-export { ToastProvider, useToast } from './Toast/Toast';
-export type { Toast, ToastVariant } from './Toast/Toast';
+export { ToastProvider } from './Toast/Toast';
+export type { Toast, ToastVariant } from './Toast/ToastContext';
 
 export {
   Table,

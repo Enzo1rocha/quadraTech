@@ -79,7 +79,7 @@ class CreateUserSerializer(serializers.ModelSerializer):
             password=password,
             **validated_data
         )
-        
+
         create_log(
             user=self.context['request'].user,
             action_type=ActivityLog.ActionChoices.CREATE,
@@ -87,7 +87,7 @@ class CreateUserSerializer(serializers.ModelSerializer):
             entity_id=user.id,
             description=f'{self.context["request"].user.name} criou um novo usuário',
             icon='👤'
-        )  
+        )
         return user
 
 
@@ -123,6 +123,6 @@ class UpdateUserSerializer(serializers.ModelSerializer):
             )
 
         return value
-    
+
 class MessageSerializer(serializers.Serializer):
     message = serializers.CharField()

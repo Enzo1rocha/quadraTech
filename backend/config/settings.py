@@ -49,12 +49,70 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.reservations.tasks.complete_reservations_task',
         'schedule': 60.0,
     },
-    
+
     "expire-notices-every-5-minutes": {
         "task": "apps.notices.tasks.expire_notices_task",
         "schedule": 300,
     },
 }
+
+
+# MinIO / S3-compatible storage
+
+AWS_ACCESS_KEY_ID = config('MINIO_ROOT_USER', default='minioadmin')
+AWS_SECRET_ACCESS_KEY = config('MINIO_ROOT_PASSWORD', default='minioadmin')
+AWS_STORAGE_BUCKET_NAME = config('MINIO_BUCKET', default='quadratech')
+AWS_S3_ENDPOINT_URL = config('MINIO_ENDPOINT', default='http://minio:9000')
+AWS_S3_REGION_NAME = 'us-east-1'
+AWS_S3_FILE_OVERWRITE = False
+AWS_DEFAULT_ACL = None
+AWS_S3_VERIFY = False  # Apenas dev. Em prod com TLS, usar True.
+AWS_S3_ADDRESSING_STYLE = 'path'
+
+MINIO_PUBLIC_URL = config('MINIO_PUBLIC_URL', default='http://localhost:9000')
+
+
+# Email / SMTP (Mailpit em dev, provedor real em prod)
+
+EMAIL_BACKEND = config(
+    'EMAIL_BACKEND',
+    default='django.core.mail.backends.smtp.EmailBackend',
+)
+EMAIL_HOST = config('EMAIL_HOST', default='mailpit')
+EMAIL_PORT = config('EMAIL_PORT', default=1025, cast=int)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=False, cast=bool)
+DEFAULT_FROM_EMAIL = config(
+    'DEFAULT_FROM_EMAIL',
+    default='QuadraTech <noreply@quadratech.local>',
+)
+
+
+# Sentry (error tracking)
+
+SENTRY_DSN = config('SENTRY_DSN', default='')
+SENTRY_ENVIRONMENT = config('SENTRY_ENVIRONMENT', default='development')
+
+
+# Só inicializa se houver DSN e não estiver em DEBUG.
+# Em testes (DEBUG=True), não ativa — evita enviar eventos pro Sentry.
+if SENTRY_DSN and not DEBUG:
+    import sentry_sdk
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=SENTRY_ENVIRONMENT,
+        traces_sample_rate=0.1,
+        profiles_sample_rate=0.1,
+        send_default_pii=False,
+        release=config('APP_VERSION', default='1.0.0'),
+    )
+
+
+# App version (para Sentry release e health check)
+
+APP_VERSION = config('APP_VERSION', default='1.0.0')
+
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -77,9 +135,9 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'core.authentication.CookieJWTAuthentication',
     ),
-    
+
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
-    
+
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend'
     ],

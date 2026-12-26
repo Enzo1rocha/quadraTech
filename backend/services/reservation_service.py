@@ -2,7 +2,7 @@ from django.utils import timezone
 from datetime import datetime
 from django.db import transaction
 
-from apps.reservations.models import Reservation, ReservationMaterial
+from apps.reservations.models import Reservation
 
 
 @transaction.atomic
@@ -36,7 +36,6 @@ def complete_finished_reservations():
 
     # 🔥 salva tudo em batch
     if materials_to_update:
-        from django.db.models import F
         for m in materials_to_update:
             m.save()
 

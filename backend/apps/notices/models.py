@@ -1,9 +1,7 @@
 import uuid
-from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
-from django.utils import timezone
 
 
 class NoticeType(models.Model):

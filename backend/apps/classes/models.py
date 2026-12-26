@@ -6,7 +6,7 @@ import uuid
 
 class ClassShift(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    
+
     MORNING = 'MORNING'
     AFTERNOON = 'AFTERNOON'
     EVENING = 'EVENING'
