@@ -3,7 +3,7 @@ import { ThemeProvider } from 'styled-components';
 import { theme } from './styles/theme';
 
 import { ToastProvider } from './components/ui';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthProvider';
 import { AuthGuard } from './components/AuthGuard';
 import { PublicOnlyRoute } from './components/PublicOnlyRoute';
 

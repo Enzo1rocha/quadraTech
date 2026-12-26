@@ -6,8 +6,6 @@ from rest_framework.permissions import IsAuthenticated
 from apps.users.permissions import (
     IsAdmin,
     IsSupport,
-    IsTeacher,
-    IsDirector,
 )
 from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
 
@@ -16,11 +14,11 @@ material_request_serializer = inline_serializer(
     name='MaterialRequest',
     fields={
         'name': serializers.CharField(
-            required=True, 
+            required=True,
             help_text='Nome do material: "Bola de Futsal"'
         ),
         'icon': serializers.CharField(
-            required=False, 
+            required=False,
             help_text='Icone do material: ⚽'
         ),
     }
@@ -53,12 +51,12 @@ material_request_serializer = inline_serializer(
 class MaterialViewSet(ModelViewSet):
     queryset = Material.objects.all()
     serializer_class = MaterialSerializer
-    
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport)]
-            
+
         return [permission() for permission in permission_classes]

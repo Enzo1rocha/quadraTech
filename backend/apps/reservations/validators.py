@@ -1,5 +1,5 @@
 from rest_framework.exceptions import ValidationError
-from .models import Reservation, ReservationMaterial
+from .models import Reservation
 from datetime import datetime
 from services.holiday_service import get_holidays
 
@@ -82,7 +82,7 @@ def validate_class_schedule_conflict(
         raise ValidationError(
             'Turma está em horário de aula nesse período.'
         )
-        
+
 
 def validate_not_sunday(reservation_date):
 
@@ -98,7 +98,7 @@ def validate_venue_status(venue):
         raise ValidationError(
             'Esta quadra não está disponível para reservas.'
         )
-        
+
 
 def validate_not_holiday(reservation_date):
     holidays = get_holidays(reservation_date.year)
@@ -116,7 +116,7 @@ def is_valid_date_range(start_str, end_str):
     try:
         start = datetime.strptime(start_str, '%Y-%m-%d')
         end = datetime.strptime(end_str, '%Y-%m-%d')
-        
+
         return start < end
     except ValueError:
         return False

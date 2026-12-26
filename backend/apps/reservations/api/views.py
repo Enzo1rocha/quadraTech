@@ -20,8 +20,7 @@ from apps.users.permissions import (
     IsAdmin,
     IsTeacher,
     IsDirector,
-    IsSupport,
-    IsAdminOrSelf
+    IsSupport
 )
 
 
@@ -80,23 +79,23 @@ class ReservationListCreateView(ListCreateAPIView):
             location=OpenApiParameter.QUERY
         )
     ],
-    responses={
+        responses={
         200: OpenApiResponse(
             description='Calendário de reservas agrupado por data e hora',
-            response=dict, 
+            response=dict,
             examples=[
                 OpenApiExample(
                     name='Exemplo de Retorno do Calendário',
                     summary='Calendário com 1 dia e 2 horários',
                     description='Retorna um dicionário onde a chave primária é a data (YYYY-MM-DD), a secundária é a hora (HH:MM), contendo uma lista de reservas.',
                     value={
-                        "YYYY-MM-DD": {
-                            "HH:MM": [
+                        "2026-12-25": {  # Usar valores reais deixa a doc mais clara
+                            "08:00": [
                                 {
                                     "id": "UUID",
                                     "title": "Treino Basquete",
-                                    "start_time": "HH:MM:SS",
-                                    "end_time": "HH:MM:SS",
+                                    "start_time": "08:00:00",
+                                    "end_time": "09:00:00",
                                     "status": "SCHEDULED",
                                     "user": {
                                         "id": "UUID",
@@ -113,12 +112,12 @@ class ReservationListCreateView(ListCreateAPIView):
                                     }
                                 }
                             ],
-                            "HH:MM": [
+                            "10:00": [  # Chave diferente para não sobrescrever a anterior
                                 {
                                     "id": "UUID",
                                     "title": "Treino Futsal",
-                                    "start_time": "HH:MM:SS",
-                                    "end_time": "HH:MM:SS",
+                                    "start_time": "10:00:00",
+                                    "end_time": "11:00:00",
                                     "status": "SCHEDULED",
                                     "user": {
                                         "id": "UUID",
@@ -140,6 +139,7 @@ class ReservationListCreateView(ListCreateAPIView):
                 )
             ]
         ),
+        # Apenas UMA chave 400 contendo a lista com todos os exemplos
         400: OpenApiResponse(
             description='Erro de validação nos parâmetros',
             response=dict,
@@ -147,14 +147,7 @@ class ReservationListCreateView(ListCreateAPIView):
                 OpenApiExample(
                     name='Erro de Formato',
                     value={'detail': 'Formato inválido. Use YYYY-MM-DD.'}
-                )
-            ]
-        ),
-        
-        400: OpenApiResponse(
-            description='Erro de validação nos parâmetros',
-            response=dict,
-            examples=[
+                ),
                 OpenApiExample(
                     name='Erro de Intervalo de Datas',
                     value={'detail': 'start_date deve ser menor ou igual a end_date.'}
@@ -179,7 +172,7 @@ class ReservationCalendarView(APIView):
                 {'detail': 'start_date e end_date são obrigatórios.'},
                 status=400
             )
-            
+
         if not is_valid_date_range(start_date, end_date):
             return Response(
                 {'detail': 'start_date deve ser menor ou igual a end_date.'},
@@ -245,7 +238,7 @@ class ReservationCalendarView(APIView):
             })
 
         return Response(dict(calendar))
-    
+
 
 class CancelReservationView(APIView):
 

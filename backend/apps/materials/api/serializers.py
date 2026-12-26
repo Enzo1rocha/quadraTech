@@ -19,8 +19,8 @@ class MaterialSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Available quantity cannot be greater than total quantity.")
 
         return data
-    
-    
+
+
     def create(self, validated_data):
 
         if 'available_quantity' not in validated_data:
@@ -41,11 +41,11 @@ class MaterialSerializer(serializers.ModelSerializer):
             )
 
         return material
-    
-    
+
+
     def update(self, instance, validated_data):
         material = super().update(instance, validated_data)
-        
+
         if material and material.id:
             create_log(
                 user=self.context['request'].user,
@@ -55,17 +55,17 @@ class MaterialSerializer(serializers.ModelSerializer):
                 icon=material.icon,
                 description=f"Material '{material.name}' atualizado."
             )
-            
+
         return material
-    
-    
+
+
     def delete(self, instance):
         material_id = str(instance.id)
         material_name = instance.name
         icon = instance.icon
-        
+
         result = super().delete(instance)
-        
+
         create_log(
             user=self.context['request'].user,
             action_type=ActivityLog.ActionChoices.DELETE,
@@ -74,7 +74,7 @@ class MaterialSerializer(serializers.ModelSerializer):
             icon=icon,
             description=f"Material '{material_name}' excluído."
         )
-        
+
         return result
 
 

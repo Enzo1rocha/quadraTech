@@ -1,11 +1,9 @@
 from rest_framework import serializers
 
 from apps.reservations.models import (
-    Reservation,
-    ReservationMaterial
+    Reservation
 )
 
-from apps.materials.models import Material
 
 
 class ReservationMaterialSerializer(serializers.Serializer):
@@ -38,7 +36,7 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
             'end_time',
             'materials'
         ]
-        
+
         def validate(self, attrs):
 
             start_time = attrs['start_time']

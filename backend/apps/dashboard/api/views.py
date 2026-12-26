@@ -1,4 +1,3 @@
-from django.shortcuts import render
 from django.utils import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -113,7 +112,7 @@ class DashboardView(APIView):
                 'description': log.description,
                 'icon': log.icon,
                 'created_at': log.created_at,
-                'user': getattr(log.user, 'name', 'Sistema') 
+                'user': getattr(log.user, 'name', 'Sistema')
             }
             for log in recent_logs
         ]

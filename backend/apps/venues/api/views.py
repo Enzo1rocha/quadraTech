@@ -35,18 +35,18 @@ class VenueViewSet(ModelViewSet):
     serializer_class = VenueSerializer
     filter_backends = [filters.DjangoFilterBackend]
     filterset_class = VenueFilter
-    
+
     # /api/venues/?name=quadra
     # /api/venues/?venue_status=OPERATIONAL
     # /api/venues/?venue_type=<UUID>
-    
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport)]
-            
+
         return [permission() for permission in permission_classes]
 
 
@@ -63,14 +63,14 @@ class VenueViewSet(ModelViewSet):
 class VenueTypeViewSet(ModelViewSet):
     queryset = VenueType.objects.all()
     serializer_class = VenueTypeSerializer
-    
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport)]
-            
+
         return [permission() for permission in permission_classes]
 
 
@@ -87,13 +87,12 @@ class VenueTypeViewSet(ModelViewSet):
 class VenueStatusViewSet(ModelViewSet):
     queryset = VenueStatus.objects.all()
     serializer_class = VenueStatusSerializer
-    
+
     def get_permissions(self):
         # Se for um método GET
         if self.action in ['list', 'retrieve']:
             permission_classes = [IsAuthenticated]
         else:
             permission_classes = [IsAuthenticated & (IsAdmin | IsSupport)]
-            
+
         return [permission() for permission in permission_classes]
-    

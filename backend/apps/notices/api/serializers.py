@@ -8,8 +8,8 @@ class NoticeSerializer(serializers.ModelSerializer):
         model = Notice
         fields = '__all__'
         read_only_fields = ('id', 'author', 'created_at', 'updated_at', 'expires_at')
-        
-        
+
+
     def validate(self, attrs):
         duration = attrs.get(
             "duration",
@@ -33,7 +33,7 @@ class NoticeSerializer(serializers.ModelSerializer):
             action_type=ActivityLog.ActionChoices.CREATE,
             entity_type=ActivityLog.EntityChoices.NOTICE,
             entity_id=str(notice.id),
-            icon='✅', 
+            icon='✅',
             description=f"Aviso '{notice.title}' criado."
         )
         return notice
@@ -55,7 +55,7 @@ class NoticeTypeSerializer(serializers.ModelSerializer):
         model = NoticeType
         fields = '__all__'
         read_only_fields = ('id', 'created_at')
-        
+
     def create(self, validated_data):
         notice_type = super().create(validated_data)
         create_log(
@@ -73,7 +73,7 @@ class NoticeDurationSerializer(serializers.ModelSerializer):
         model = NoticeDuration
         fields = '__all__'
         read_only_fields = ('id', 'created_at')
-        
+
     def create(self, validated_data):
         notice_duration = super().create(validated_data)
         create_log(
