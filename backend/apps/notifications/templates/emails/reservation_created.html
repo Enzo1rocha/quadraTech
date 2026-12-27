@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+
+{% block content %}
+<h2>Reserva confirmada ✅</h2>
+<p>Olá, {{ name }}.</p>
+<p>Sua reserva foi criada com sucesso.</p>
+<div class="info-box">
+  <p><strong>Local:</strong> {{ venue_name }}</p>
+  <p><strong>Data:</strong> {{ date }}</p>
+  <p><strong>Horário:</strong> {{ start_time }} às {{ end_time }}</p>
+  {% if class_name %}<p><strong>Turma:</strong> {{ class_name }}</p>{% endif %}
+</div>
+<p>Em caso de imprevisto, você pode cancelar a reserva pela plataforma.</p>
+{% endblock %}
