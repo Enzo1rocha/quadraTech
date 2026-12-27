@@ -3,10 +3,21 @@ from decouple import config
 from datetime import timedelta
 from .celery import app as celery_app
 import os
+import sys
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
+TESTING = 'test' in sys.argv
+
+if TESTING:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        }
+    }
+    EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'   # ← NOVO
 
 ALLOWED_HOSTS = []
 
@@ -34,6 +45,7 @@ INSTALLED_APPS = [
     'apps.classes',
     'apps.activity_logs',
     'apps.dashboard',
+    'apps.notifications',
     'drf_spectacular',
 ]
 
