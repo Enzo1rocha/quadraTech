@@ -156,6 +156,10 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_PAGINATION_CLASS': 'core.pagination.StandardResultsSetPagination',
     'PAGE_SIZE': 20,
+    'DEFAULT_THROTTLE_RATES': {                                # ← NOVO
+        'password_reset_request': '5/hour',
+        'password_reset_confirm': '10/hour',
+    },
 
 }
 

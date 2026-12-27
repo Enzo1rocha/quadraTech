@@ -9,7 +9,6 @@ from django.utils import timezone
 from apps.notifications.models import NotificationLog
 from apps.users.models import PasswordResetToken, User
 from apps.users.services.password_reset import (
-    RESET_TOKEN_TTL_HOURS,
     confirm_password_reset,
     generate_token,
     request_password_reset,

@@ -126,3 +126,12 @@ class UpdateUserSerializer(serializers.ModelSerializer):
 
 class MessageSerializer(serializers.Serializer):
     message = serializers.CharField()
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    token = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=1)
