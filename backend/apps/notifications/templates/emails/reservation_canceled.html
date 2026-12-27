@@ -1,0 +1,13 @@
+{% extends "emails/base.html" %}
+
+{% block content %}
+<h2>Reserva cancelada</h2>
+<p>Olá, {{ name }}.</p>
+<p>Sua reserva foi cancelada.</p>
+<div class="info-box">
+  <p><strong>Local:</strong> {{ venue_name }}</p>
+  <p><strong>Data:</strong> {{ date }}</p>
+  {% if reason %}<p><strong>Motivo:</strong> {{ reason }}</p>{% endif %}
+</div>
+<p>Você pode criar uma nova reserva quando quiser pela plataforma.</p>
+{% endblock %}

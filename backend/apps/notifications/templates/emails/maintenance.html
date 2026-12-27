@@ -1,0 +1,10 @@
+{% extends "emails/base.html" %}
+
+{% block content %}
+<h2>Local em manutenção</h2>
+<p>Olá, {{ name }}.</p>
+<p>O local <strong>{{ venue_name }}</strong> foi colocado em manutenção.</p>
+{% if message %}<p>{{ message }}</p>{% endif %}
+<p>Reservas futuras neste local foram automaticamente canceladas e os materiais vinculados foram devolvidos ao inventário.</p>
+<p>Quando o local retornar ao status operacional, você poderá criar novas reservas.</p>
+{% endblock %}
