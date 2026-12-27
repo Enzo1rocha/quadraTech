@@ -1,4 +1,4 @@
-from .base import BaseChannel, SendResult
+from .base import BaseChannel
 from .email import EmailChannel
 from .sms import SMSChannel
 from .whatsapp import WhatsAppChannel
