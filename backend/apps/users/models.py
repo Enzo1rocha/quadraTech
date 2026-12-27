@@ -1,4 +1,5 @@
 from django.db import models
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 import uuid
 from .managers import UserManager
@@ -40,3 +41,59 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return self.email
+
+class PasswordResetToken(models.Model):
+    """
+    Token de recuperação de senha.
+
+    O token em plaintext é gerado no request e enviado por e-mail.
+    Só o hash SHA-256 é armazenado — se o banco vazar, os tokens
+    não são utilizáveis.
+
+    Uso único (used_at), expiração padrão de 1 hora.
+    Ao gerar novo token, tokens anteriores não usados do mesmo
+    usuário são marcados como usados.
+
+    Ref: RF-AUTH-07, RN-30.
+    """
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='password_reset_tokens',
+    )
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+    )
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'used_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.user.email} — expira {self.expires_at}'
+
+    @property
+    def is_expired(self):
+        from django.utils import timezone
+        return timezone.now() >= self.expires_at
+
+    @property
+    def is_used(self):
+        return self.used_at is not None
+
+    @property
+    def is_valid(self):
+        return not (self.is_expired or self.is_used)

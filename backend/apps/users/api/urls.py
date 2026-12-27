@@ -7,6 +7,8 @@ from .views import (
     UserListCreateView,
     UserDetailView,
     UserDeactivateView,
+    PasswordResetRequestView,
+    PasswordResetConfirmView,
 )
 
 urlpatterns = [
@@ -14,6 +16,8 @@ urlpatterns = [
     path('me/', MeView.as_view()),
     path('logout/', LogoutView.as_view()),
     path('refresh/', RefreshView.as_view()),
+    path('password-reset/', PasswordResetRequestView.as_view()),
+    path('password-reset/confirm/', PasswordResetConfirmView.as_view()),
     path('users/', UserListCreateView.as_view()),
     path('users/<uuid:pk>/', UserDetailView.as_view()),
     path('users/<uuid:pk>/deactivate/', UserDeactivateView.as_view()),

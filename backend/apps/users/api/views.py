@@ -1,12 +1,18 @@
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from apps.users.permissions import (
     CanManageUsers,
     CanCreateUserWithRole,
     CanEditUser,
     CanDeactivateUser,
+)
+
+from apps.users.api.throttles import (
+    PasswordResetConfirmThrottle,
+    PasswordResetRequestThrottle
 )
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -20,6 +26,11 @@ from rest_framework.generics import (
 )
 from django.db.models import Q
 
+from apps.users.services.password_reset import (
+    confirm_password_reset,
+    request_password_reset,
+)
+
 from .serializers import (
     LoginSerializer,
     MeSerializer,
@@ -27,11 +38,14 @@ from .serializers import (
     CreateUserSerializer,
     UpdateUserSerializer,
     MessageSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetConfirmSerializer,
 )
 
 from drf_spectacular.utils import extend_schema
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
+
 
 
 @extend_schema(
@@ -258,3 +272,80 @@ class UserDeactivateView(DestroyAPIView):
             icon='👤',
         )
         instance.save()
+
+
+@extend_schema(
+    tags=['auth'],
+    summary='Solicita recuperação de senha',
+    request=PasswordResetRequestSerializer,
+    responses={200: MessageSerializer},
+)
+class PasswordResetRequestView(GenericAPIView):
+    """
+    Solicita envio de e-mail com link de recuperação.
+
+    Por segurança, SEMPRE retorna 200 com a mesma mensagem,
+    mesmo que o e-mail não exista (anti-enumeração).
+
+    Ref: RF-AUTH-07.
+    """
+    permission_classes = []
+    throttle_classes = [PasswordResetRequestThrottle]
+    serializer_class = PasswordResetRequestSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        request_password_reset(serializer.validated_data['email'])
+
+        return Response({
+            'message': (
+                'Se o e-mail estiver cadastrado, você receberá '
+                'instruções para redefinir a senha.'
+            ),
+        })
+
+@extend_schema(
+    tags=['auth'],
+    summary='Confirma recuperação de senha com token',
+    request=PasswordResetConfirmSerializer,
+    responses={200: MessageSerializer},
+)
+class PasswordResetConfirmView(GenericAPIView):
+    """
+    Valida o token e define a nova senha.
+    """
+    permission_classes = []
+    throttle_classes = [PasswordResetConfirmThrottle]
+    serializer_class = PasswordResetConfirmSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            user = confirm_password_reset(
+                token_plain=serializer.validated_data['token'],
+                new_password=serializer.validated_data['new_password'],
+            )
+        except DjangoValidationError as exc:
+            messages = getattr(exc, 'messages', None)
+            detail = messages[0] if messages else str(exc)
+            return Response(
+                {'detail': detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        create_log(
+            user=user,
+            action_type=ActivityLog.ActionChoices.UPDATE,
+            entity_type=ActivityLog.EntityChoices.USER,
+            entity_id=user.id,
+            description=f'{user.name} redefiniu a própria senha via recuperação',
+            icon='🔐',
+        )
+
+        return Response({
+            'message': 'Senha redefinida com sucesso. Faça login novamente.',
+        })
