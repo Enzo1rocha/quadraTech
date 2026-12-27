@@ -9,6 +9,7 @@ import sys
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173').rstrip('/')
 TESTING = 'test' in sys.argv
 
 if TESTING:
