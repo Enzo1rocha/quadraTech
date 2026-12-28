@@ -1,6 +1,7 @@
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from apps.users.permissions import (
@@ -8,6 +9,12 @@ from apps.users.permissions import (
     CanCreateUserWithRole,
     CanEditUser,
     CanDeactivateUser,
+)
+
+from apps.users.services.avatar import (
+    AvatarValidationError,
+    delete_avatar_by_url,
+    upload_avatar,
 )
 
 from apps.users.api.throttles import (
@@ -349,3 +356,71 @@ class PasswordResetConfirmView(GenericAPIView):
         return Response({
             'message': 'Senha redefinida com sucesso. Faça login novamente.',
         })
+
+@extend_schema(
+    tags=['auth'],
+    summary='Upload de imagem de perfil',
+    request={
+        'multipart/form-data': {
+            'type': 'object',
+            'properties': {
+                'file': {'type': 'string', 'format': 'binary'},
+            },
+        },
+    },
+    responses={200: MeSerializer},
+)
+class AvatarUploadView(GenericAPIView):
+    """
+    Recebe imagem multipart, processa e armazena no MinIO.
+
+    - Formatos: JPEG, PNG, WebP
+    - Tamanho máximo: 2 MB
+    - Redimensiona para 512x512 (square crop) + comprime
+    - Salva novo, deleta anterior (se existir)
+    - Retorna dados atualizados do usuário
+
+    Ref: RF-AUTH-08, RN-28, RN-29.
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        file = request.FILES.get('file')
+        if not file:
+            return Response(
+                {'detail': 'Nenhum arquivo enviado. Use o campo "file".'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            new_url = upload_avatar(request.user, file)
+        except AvatarValidationError as exc:
+            return Response(
+                {'detail': str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception as exc:
+            return Response(
+                {'detail': f'Erro ao processar imagem: {exc}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        old_url = request.user.profile_image_url
+
+        request.user.profile_image_url = new_url
+        request.user.save(update_fields=['profile_image_url', 'updated_at'])
+
+        if old_url and old_url != new_url:
+            delete_avatar_by_url(old_url)
+
+        create_log(
+            user=request.user,
+            action_type=ActivityLog.ActionChoices.UPDATE,
+            entity_type=ActivityLog.EntityChoices.USER,
+            entity_id=request.user.id,
+            description=f'{request.user.name} atualizou a imagem de perfil',
+            icon='🖼️',
+        )
+
+        return Response(MeSerializer(request.user).data)
