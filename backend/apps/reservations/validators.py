@@ -93,8 +93,7 @@ def validate_not_sunday(reservation_date):
 
 
 def validate_venue_status(venue):
-
-    if venue.status.name != 'OPERATIONAL':
+    if venue.venue_status.name != 'OPERATIONAL':
         raise ValidationError(
             'Esta quadra não está disponível para reservas.'
         )
