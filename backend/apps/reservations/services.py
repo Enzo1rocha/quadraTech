@@ -3,7 +3,7 @@ from .validators import (
     check_user_conflict,
     check_class_conflict,
     check_venue_conflict,
-    validate_class_schedule_conflict,
+    validate_class_grade_compliance,
     validate_not_sunday,
     validate_venue_status,
 
@@ -50,25 +50,22 @@ def create_reservation(data):
             'Você já possui uma reserva nesse horário'
         )
 
-    if check_class_conflict(
+    if data.get('class_obj') and check_class_conflict(
         data['class_obj'],
         data['reservation_date'],
         data['start_time'],
-        data['end_time']
+        data['end_time'],
     ):
-        raise ValidationError(
-            'Essa turma já possui reserva nesse horário'
-        )
+        raise ValidationError('Essa turma já possui reserva nesse horário')
 
 
-    if validate_class_schedule_conflict(
-        data['class_obj'],
+    validate_class_grade_compliance(
+        data.get('class_obj'),
         data['reservation_date'],
         data['start_time'],
-        data['end_time']
-    ):
-        raise ValidationError(
-            'Essa turma tem aula nesse horário')
+        data['end_time'],
+        is_extra=data.get('is_extra', False),
+    )
 
     reservation = Reservation.objects.create(**data)
     for item in materials_data:

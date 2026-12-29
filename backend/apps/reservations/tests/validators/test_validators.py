@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import time
 from django.test import TestCase
 from rest_framework.exceptions import ValidationError
 
@@ -6,7 +6,6 @@ from apps.reservations.validators import (
     check_time_overlap,
     validate_venue_status,
 )
-from apps.users.models import User
 from apps.venues.models import Venue, VenueStatus, VenueType
 
 

@@ -53,34 +53,46 @@ def check_time_overlap(queryset, start_time, end_time):
     ).exists()
 
 
-def validate_class_schedule_conflict(
+def validate_class_grade_compliance(
     class_obj,
     reservation_date,
     start_time,
-    end_time
+    end_time,
+    is_extra=False,
 ):
+    """
+    Valida conformidade da reserva com a grade da turma.
+
+    Regra SRS (RN-32):
+    - class_obj = None → avulsa, nada a validar
+    - is_extra = True  → permite fora da grade (justificativa exigida em outro lugar)
+    - caso contrário: reserva DEVE bater com dia + horário da turma
+
+    Raises:
+        ValidationError se a reserva não está em conformidade.
+    """
+    if class_obj is None:
+        return
+
+    if is_extra:
+        return
 
     weekday_map = {
-        0: 'MON',
-        1: 'TUE',
-        2: 'WED',
-        3: 'THU',
-        4: 'FRI',
-        5: 'SAT',
-        6: 'SUN',
+        0: 'MON', 1: 'TUE', 2: 'WED', 3: 'THU',
+        4: 'FRI', 5: 'SAT', 6: 'SUN',
     }
-
     weekday = weekday_map[reservation_date.weekday()]
 
     if weekday not in class_obj.class_days:
-        return
-
-    if (
-        start_time < class_obj.end_time and
-        end_time > class_obj.start_time
-    ):
         raise ValidationError(
-            'Turma está em horário de aula nesse período.'
+            'Reserva fora da grade da turma (dia). '
+            'Use is_extra=True para exceções.'
+        )
+
+    if start_time != class_obj.start_time or end_time != class_obj.end_time:
+        raise ValidationError(
+            'Horário não corresponde à grade da turma. '
+            'Use is_extra=True para exceções.'
         )
 
 

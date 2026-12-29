@@ -7,7 +7,6 @@ class ReservationModelTests(TestCase):
     """Modelo Reservation — defaults dos campos SRS e properties."""
 
     def _make_reservation(self, **overrides):
-        from apps.classes.models import Class, ClassShift
         from apps.users.models import User
         from apps.venues.models import Venue, VenueStatus, VenueType
         from datetime import date, time
@@ -70,7 +69,6 @@ class ReservationModelTests(TestCase):
 class ReservationMaterialModelTests(TestCase):
 
     def test_defaults(self):
-        from apps.classes.models import Class, ClassShift
         from apps.materials.models import Material
         from apps.users.models import User
         from apps.venues.models import Venue, VenueStatus, VenueType
