@@ -1,30 +1,19 @@
 from rest_framework import serializers
 
-from apps.reservations.models import (
-    Reservation
-)
-
+from apps.reservations.models import Reservation
 
 
 class ReservationMaterialSerializer(serializers.Serializer):
-
     material_id = serializers.UUIDField()
-
     quantity = serializers.IntegerField(min_value=1)
-
 
 
 class ReservationCreateSerializer(serializers.ModelSerializer):
 
-    materials = ReservationMaterialSerializer(
-        many=True,
-        required=False
-    )
+    materials = ReservationMaterialSerializer(many=True, required=False)
 
     class Meta:
-
         model = Reservation
-
         fields = [
             'id',
             'title',
@@ -34,17 +23,40 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
             'reservation_date',
             'start_time',
             'end_time',
-            'materials'
+            'is_extra',
+            'justification',
+            'holiday_override',
+            'materials',
         ]
+        read_only_fields = ['id']
 
-        def validate(self, attrs):
+    def validate(self, attrs):
+        start_time = attrs.get('start_time')
+        end_time = attrs.get('end_time')
 
-            start_time = attrs['start_time']
-            end_time = attrs['end_time']
+        if start_time and end_time and start_time >= end_time:
+            raise serializers.ValidationError({
+                'end_time': 'Horário final deve ser maior que o inicial.',
+            })
 
-            if start_time >= end_time:
-                raise serializers.ValidationError(
-                    'Horário final deve ser maior que inicial.'
-                )
+        class_obj = attrs.get('class_obj')
+        title = attrs.get('title')
+        is_extra = attrs.get('is_extra', False)
+        justification = attrs.get('justification', '')
 
-            return attrs
+        if class_obj is None and not title:
+            raise serializers.ValidationError({
+                'title': 'Título é obrigatório para reserva avulsa (sem turma).',
+            })
+
+        if is_extra and class_obj is None:
+            raise serializers.ValidationError({
+                'is_extra': 'is_extra só faz sentido com turma (class_obj).',
+            })
+
+        if is_extra and not (justification and justification.strip()):
+            raise serializers.ValidationError({
+                'justification': 'Justificativa é obrigatória para reserva como exceção.',
+            })
+
+        return attrs

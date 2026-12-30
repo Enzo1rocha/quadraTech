@@ -38,11 +38,10 @@ class ReservationListCreateView(ListCreateAPIView):
     permission_classes = [IsAuthenticated & (IsAdmin | IsTeacher | IsDirector | IsSupport)]
 
     def perform_create(self, serializer):
-
         reservation = create_reservation(
-            serializer.validated_data
+            serializer.validated_data,
+            user=self.request.user,
         )
-
         serializer.instance = reservation
 
 
