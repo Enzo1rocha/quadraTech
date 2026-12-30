@@ -3,6 +3,22 @@ from .models import Reservation
 from datetime import datetime
 from services.holiday_service import get_holidays
 
+
+def get_holiday_name(reservation_date):
+    """
+    Retorna o nome do feriado se a data for feriado nacional,
+    ou None se não for. Usa BrasilAPI (via services.holiday_service).
+
+    Ref: RN-34.
+    """
+    holidays = get_holidays(reservation_date.year)
+    reservation_str = reservation_date.strftime('%Y-%m-%d')
+    for holiday in holidays:
+        if holiday['date'] == reservation_str:
+            return holiday['name']
+    return None
+
+
 def check_user_conflict(user, date, start_time, end_time):
 
     queryset = Reservation.objects.filter(
@@ -109,18 +125,6 @@ def validate_venue_status(venue):
         raise ValidationError(
             'Esta quadra não está disponível para reservas.'
         )
-
-
-def validate_not_holiday(reservation_date):
-    holidays = get_holidays(reservation_date.year)
-
-    reservation_str = reservation_date.strftime('%Y-%m-%d')
-
-    for holiday in holidays:
-        if holiday['date'] == reservation_str:
-            raise ValidationError(
-                f'Não é permitido agendar em feriados ({holiday["name"]}).'
-            )
 
 
 def is_valid_date_range(start_str, end_str):
