@@ -20,47 +20,67 @@ from datetime import datetime
 @transaction.atomic
 def create_reservation(data, *, user=None):
     """
-    Cria reserva com todas as validações de negócio.
+    Cria reserva com validações transacionais.
 
-    Args:
-        data: dict com os campos validados pelo serializer
-        user: User que está criando (para checar permissão de override).
-              Se None, usa data['user'].
+    SELECT FOR UPDATE garante que reservas concorrentes para o
+    mesmo venue/user/class serializem — o segundo espera o
+    primeiro terminar antes de checar conflito.
 
-    Levanta ValidationError estruturado quando:
-    - local não está OPERATIONAL
-    - domingo
-    - conflito de local/usuário/turma
-    - grade da turma não bate (a menos que is_extra)
-    - feriado sem override (a menos que holiday_override=True e role permitido)
-    - estoque insuficiente de material
+    Também lock nos materiais para evitar available_quantity
+    ficar negativo em concorrência.
 
-    Refs: RF-RES-01..08, RN-03..07, RN-32, RN-34.
+    Ref: RN-05, RN-06, RN-07, RN-13.
     """
-    from rest_framework.exceptions import APIException
-    from apps.users.models import User
+    from apps.classes.models import Class
+    from apps.venues.models import Venue
 
-    data = data.copy()  # não mutar o input
+    data = data.copy()
     materials_data = data.pop('materials', [])
     acting_user = user or data.get('user')
     if acting_user is None:
         raise ValidationError('Usuário é obrigatório.')
 
-    # --- Local operacional ---
+    # --- Lock do venue (serializa reservas concorrentes no mesmo local) ---
+    venue_id = data['venue'].id if hasattr(data['venue'], 'id') else data['venue']
+    locked_venue = Venue.objects.select_for_update().get(id=venue_id)
+    data['venue'] = locked_venue
+
+    # --- Lock do user (se for diferente do acting_user; caso contrário já está com foco) ---
+    user_id = data['user'].id if hasattr(data['user'], 'id') else data['user']
+    if user_id != getattr(acting_user, 'id', None):
+        from apps.users.models import User
+        locked_user = User.objects.select_for_update().get(id=user_id)
+        data['user'] = locked_user
+
+    # --- Lock da turma (se existir) ---
+    if data.get('class_obj') is not None:
+        class_id = data['class_obj'].id if hasattr(data['class_obj'], 'id') else data['class_obj']
+        locked_class = Class.objects.select_for_update().get(id=class_id)
+        data['class_obj'] = locked_class
+
+    # --- Lock dos materiais (ordem consistente para evitar deadlock) ---
+    material_ids = sorted(item['material_id'] for item in materials_data)
+    if material_ids:
+        locked_materials = {
+            str(m.id): m
+            for m in Material.objects.select_for_update()
+            .filter(id__in=material_ids)
+            .order_by('id')
+        }
+    else:
+        locked_materials = {}
+
+    # --- Validações ---
     validate_venue_status(data['venue'])
 
-    # --- Domingo ---
     if data['reservation_date'].weekday() == 6:
         raise ValidationError('Não é permitido agendar aos domingos.')
 
-    # --- Feriado ---
     holiday_name = get_holiday_name(data['reservation_date'])
     if holiday_name:
         holiday_override = data.get('holiday_override', False)
         can_override = acting_user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
-
         if not holiday_override:
-            # 409 com info para o cliente decidir
             from rest_framework import status as drf_status
             from rest_framework.exceptions import APIException
 
@@ -68,30 +88,26 @@ def create_reservation(data, *, user=None):
                 status_code = drf_status.HTTP_409_CONFLICT
 
             exc = HolidayConflict(
-                detail=(
-                    f'Data é feriado nacional ({holiday_name}). '
-                    'Confirme com override_holiday=true para prosseguir.'
-                    if can_override
-                    else f'Data é feriado nacional ({holiday_name}). '
-                         'Peça a um administrador para criar a reserva.'
-                ),
+                detail={
+                    'detail': (
+                        f'Data é feriado nacional ({holiday_name}).'
+                        if not can_override
+                        else f'Data é feriado nacional ({holiday_name}). '
+                             'Confirme com override_holiday=true.'
+                    ),
+                    'code': 'HOLIDAY_CONFLICT',
+                    'can_override': can_override,
+                },
             )
-            # Adiciona can_override na resposta
-            exc.detail = {
-                'detail': str(exc.detail) if isinstance(exc.detail, str) else exc.detail,
-                'code': 'HOLIDAY_CONFLICT',
-                'can_override': can_override,
-            }
             raise exc
 
         if not can_override:
             raise ValidationError(
                 f'Você não tem permissão para reservar em feriado ({holiday_name}).'
             )
-        # Se chegou aqui: override válido, marca no data
         data['holiday_override'] = True
 
-    # --- Conflitos ---
+    # --- Conflitos (agora com lock no lugar) ---
     if check_venue_conflict(
         data['venue'], data['reservation_date'], data['start_time'], data['end_time'],
     ):
@@ -110,7 +126,6 @@ def create_reservation(data, *, user=None):
     ):
         raise ValidationError('Essa turma já possui reserva nesse horário.')
 
-    # --- Grade da turma ---
     validate_class_grade_compliance(
         data.get('class_obj'),
         data['reservation_date'],
@@ -122,11 +137,13 @@ def create_reservation(data, *, user=None):
     # --- Cria reserva ---
     reservation = Reservation.objects.create(**data)
 
-    # --- Materiais ---
+    # --- Materiais (usando os lockeados) ---
     for item in materials_data:
-        material = Material.objects.get(id=item['material_id'])
-        quantity = item['quantity']
+        material = locked_materials.get(str(item['material_id']))
+        if material is None:
+            raise ValidationError(f'Material não encontrado: {item["material_id"]}')
 
+        quantity = item['quantity']
         if material.available_quantity < quantity:
             raise ValidationError(
                 f'Estoque insuficiente para {material.name} '
@@ -134,11 +151,8 @@ def create_reservation(data, *, user=None):
             )
 
         ReservationMaterial.objects.create(
-            reservation=reservation,
-            material=material,
-            quantity=quantity,
+            reservation=reservation, material=material, quantity=quantity,
         )
-
         material.available_quantity -= quantity
         material.save(update_fields=['available_quantity', 'updated_at'])
 
@@ -151,7 +165,6 @@ def create_reservation(data, *, user=None):
             icon='📦',
         )
 
-    # --- Log da reserva ---
     create_log(
         user=acting_user,
         action_type=ActivityLog.ActionChoices.CREATE,

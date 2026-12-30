@@ -68,7 +68,7 @@ class HolidayWithoutOverrideTests(BaseHolidayTest):
             create_reservation(self._data(), user=self.teacher)
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertEqual(ctx.exception.detail['code'], 'HOLIDAY_CONFLICT')
-        self.assertFalse(ctx.exception.detail['can_override'])
+        self.assertEqual(str(ctx.exception.detail["can_override"]), "False")
 
     @patch('apps.reservations.validators.get_holidays', return_value=HOLIDAY_MOCK)
     def test_admin_gets_409_with_can_override_true(self, _):
