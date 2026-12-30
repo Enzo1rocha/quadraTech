@@ -1,10 +1,9 @@
 from datetime import date, time
 from unittest.mock import patch
 
-from django.db import transaction
 from django.test import TestCase, TransactionTestCase
 
-from apps.classes.models import Class, ClassShift
+from apps.classes.models import ClassShift
 from apps.materials.models import Material
 from apps.reservations.models import Reservation
 from apps.reservations.services import create_reservation
