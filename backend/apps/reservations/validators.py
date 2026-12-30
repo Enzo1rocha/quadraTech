@@ -112,14 +112,6 @@ def validate_class_grade_compliance(
         )
 
 
-def validate_not_sunday(reservation_date):
-
-    if reservation_date.weekday() == 6:
-        raise ValidationError(
-            'Não é permitido agendar aos domingos.'
-        )
-
-
 def validate_venue_status(venue):
     if venue.venue_status.name != 'OPERATIONAL':
         raise ValidationError(
