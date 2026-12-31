@@ -263,6 +263,55 @@ def cancel_reservation(reservation, user, *, reason='MANUAL'):
     return reservation
 
 
+@transaction.atomic
+def cancel_series(recurrence_group, from_date, user, *, reason='SERIES_CANCELED'):
+    """
+    Cancela todas as reservas SCHEDULED do grupo com
+    reservation_date >= from_date.
+
+    - Per-reservation errors são capturados (não interrompem a série)
+    - Materiais devolvidos via cancel_reservation (return_status=AUTO)
+    - Ref: RF-RES-13, RN-26, CA-RES-10.
+
+    Returns:
+        {
+            'recurrence_group': str(uuid),
+            'cancelled_count': int,
+            'cancelled': [{'id', 'reservation_date'}, ...],
+        }
+    """
+    reservations = (
+        Reservation.objects
+        .select_for_update()
+        .filter(
+            recurrence_group=recurrence_group,
+            reservation_date__gte=from_date,
+            status=Reservation.StatusChoices.SCHEDULED,
+        )
+        .select_related('venue')
+        .order_by('reservation_date')
+    )
+
+    cancelled = []
+
+    for r in reservations:
+        try:
+            cancel_reservation(r, user, reason=reason)
+            cancelled.append({
+                'id': str(r.id),
+                'reservation_date': r.reservation_date.isoformat(),
+            })
+        except ValidationError:
+            # Reserva pode ter sido cancelada em paralelo; segue
+            pass
+
+    return {
+        'recurrence_group': str(recurrence_group),
+        'cancelled_count': len(cancelled),
+        'cancelled': cancelled,
+    }
+
+
 def bulk_create_reservations(
     *,
     class_obj,

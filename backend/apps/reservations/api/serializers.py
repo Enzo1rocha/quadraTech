@@ -75,3 +75,8 @@ class BulkReservationCreateSerializer(serializers.Serializer):
                 'end_date': 'end_date deve ser maior ou igual a start_date.',
             })
         return attrs
+
+
+class CancelSeriesSerializer(serializers.Serializer):
+    recurrence_group = serializers.UUIDField()
+    from_date = serializers.DateField()

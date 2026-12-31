@@ -1,5 +1,4 @@
-from datetime import date, time, timedelta
-from unittest.mock import patch
+from datetime import time, timedelta
 
 from django.test import TestCase
 from django.utils import timezone

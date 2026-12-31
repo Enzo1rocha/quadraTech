@@ -11,14 +11,13 @@ from apps.classes.models import Class
 from apps.users.models import User
 from apps.venues.models import Venue
 from apps.reservations.validators import is_valid_date_range
-from apps.reservations.api.serializers import (
-    ReservationCreateSerializer
-)
 from apps.reservations.utils import _extract_error_message
 
 from apps.reservations.services import (
     create_reservation,
-    cancel_reservation
+    cancel_reservation,
+    bulk_create_reservations,
+    cancel_series,
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -26,14 +25,10 @@ from apps.users.permissions import (
     IsDirector,
     IsSupport
 )
-from apps.reservations.services import (
-    create_reservation,
-    cancel_reservation,
-    bulk_create_reservations,
-)
 from apps.reservations.api.serializers import (
     ReservationCreateSerializer,
     BulkReservationCreateSerializer,
+    CancelSeriesSerializer,
 )
 
 
@@ -286,6 +281,46 @@ class CancelReservationView(APIView):
             )
 
         return Response({'detail': 'Reserva cancelada com sucesso.'})
+
+
+@extend_schema(
+    tags=['reservations'],
+    summary='Cancela uma série de reservas a partir de uma data',
+    request=CancelSeriesSerializer,
+)
+class CancelSeriesView(APIView):
+
+    permission_classes = [IsAuthenticated & (IsAdmin | IsDirector | IsTeacher)]
+
+    def post(self, request):
+        serializer = CancelSeriesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        recurrence_group = data['recurrence_group']
+        from_date = data['from_date']
+
+        # Verifica existência do grupo
+        first = Reservation.objects.filter(
+            recurrence_group=recurrence_group,
+        ).first()
+
+        if not first:
+            return Response(
+                {'detail': 'Grupo de reservas não encontrado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # TEACHER só pode cancelar suas próprias séries
+        if request.user.role == 'TEACHER':
+            if first.user_id != request.user.id:
+                return Response(
+                    {'detail': 'Você só pode cancelar suas próprias séries.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        result = cancel_series(recurrence_group, from_date, request.user)
+        return Response(result, status=status.HTTP_200_OK)
 
 
 @extend_schema(

@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import time
 from unittest.mock import patch
 
 from rest_framework import status
@@ -6,7 +6,6 @@ from rest_framework import status
 from apps.classes.models import Class, ClassShift
 from apps.materials.models import Material
 from apps.reservations.models import Reservation
-from apps.users.models import User
 from apps.users.tests.base import AuthBaseTestCase
 from apps.venues.models import Venue, VenueStatus, VenueType
 
@@ -61,7 +60,7 @@ class AvulsaReservationEndpointTests(ReservationsBaseTestCase):
             'reservation_date': '2026-12-24',  # quinta-feira
             'start_time': '14:00:00',
             'end_time': '15:00:00',
-        }, 
+        },
         format='json'
         )
         self.assertEqual(
@@ -76,7 +75,7 @@ class AvulsaReservationEndpointTests(ReservationsBaseTestCase):
     @patch('apps.reservations.validators.get_holidays', return_value=[])
     def test_avulsa_without_title_returns_400(self, _):
         self._authenticate(self.teacher)
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),
@@ -115,7 +114,7 @@ class AvulsaReservationEndpointTests(ReservationsBaseTestCase):
     def test_avulsa_does_not_validate_class_grade(self, _):
         """Avulsa ignora grade da turma — não pode levantar erro de grade."""
         self._authenticate(self.teacher)
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),
@@ -142,7 +141,7 @@ class ExcecaoReservationEndpointTests(ReservationsBaseTestCase):
     def test_excecao_creates_outside_grade(self, _):
         """Quinta-feira não está na grade (MON/WED) — mas is_extra permite."""
         self._authenticate(self.teacher)
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),
@@ -185,7 +184,7 @@ class ExcecaoReservationEndpointTests(ReservationsBaseTestCase):
     @patch('apps.reservations.validators.get_holidays', return_value=[])
     def test_excecao_without_class_obj_returns_400(self, _):
         self._authenticate(self.teacher)
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),
@@ -206,7 +205,7 @@ class ExcecaoReservationEndpointTests(ReservationsBaseTestCase):
     def test_regular_class_reservation_outside_grade_returns_400(self, _):
         """Sem is_extra, fora da grade → 400."""
         self._authenticate(self.teacher)
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),
@@ -224,7 +223,7 @@ class ExcecaoReservationEndpointTests(ReservationsBaseTestCase):
         """Bate grade (MON 10:00-11:00) → 201."""
         self._authenticate(self.teacher)
         # 2026-12-21 é segunda
-        response = self.client.post('/api/reservations/', 
+        response = self.client.post('/api/reservations/',
         {
             'user': str(self.teacher.id),
             'venue': str(self.venue.id),

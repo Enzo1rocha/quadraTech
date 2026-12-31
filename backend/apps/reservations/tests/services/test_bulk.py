@@ -2,7 +2,6 @@ from datetime import date, time
 from unittest.mock import patch
 
 from django.test import TestCase
-from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.classes.models import Class, ClassShift
