@@ -142,3 +142,53 @@ class ReservationMaterial(models.Model):
 
     def __str__(self):
         return f'{self.material.name} ({self.quantity})'
+
+
+class CalendarSubscriptionToken(models.Model):
+    """
+    Token opaco de assinatura webcal (nível 2).
+
+    Cada usuário pode ter no máximo 1 token ativo. Ao gerar um
+    novo, o anterior é revogado automaticamente.
+
+    O token é passado na URL pública:
+        GET /api/reservations/calendar/{token}.ics
+
+    Revogação via DELETE. O endpoint público valida token e devolve
+    reservas do usuário.
+
+    Ref: RF-RES-21, RN-31, RNF-SEC-14.
+    """
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='calendar_tokens',
+    )
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    is_active = models.BooleanField(default=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    last_accessed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user'],
+                condition=models.Q(is_active=True),
+                name='unique_active_calendar_token_per_user',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.user.email} — {"active" if self.is_active else "revoked"}'
+
+    def revoke(self):
+        from django.utils import timezone
+        self.is_active = False
+        self.revoked_at = timezone.now()
+        self.save(update_fields=['is_active', 'revoked_at'])
