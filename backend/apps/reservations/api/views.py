@@ -31,6 +31,9 @@ from apps.reservations.api.serializers import (
     CancelSeriesSerializer,
 )
 
+from django.http import HttpResponse
+from apps.reservations.ics import generate_ics
+
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
 
@@ -392,3 +395,40 @@ class BulkReservationCreateView(APIView):
             )
 
         return Response(result, status=status.HTTP_201_CREATED)
+
+
+class MyCalendarIcsView(APIView):
+    """
+    Exporta a agenda do usuário autenticado em .ics (nível 1).
+
+    - Retorna Content-Type: text/calendar; charset=utf-8
+    - Filename: quadratech-calendar.ics
+    - Exclui reservas CANCELED
+    - Ordenado por data/hora
+
+    Ref: RF-RES-20, CA-RES-13.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        reservations = (
+            Reservation.objects
+            .filter(user=request.user)
+            .exclude(status=Reservation.StatusChoices.CANCELED)
+            .select_related('venue', 'class_obj')
+            .order_by('reservation_date', 'start_time')
+        )
+
+        ics_content = generate_ics(
+            reservations,
+            cal_name=f'QuadraTech - {request.user.name}',
+        )
+
+        response = HttpResponse(
+            ics_content,
+            content_type='text/calendar; charset=utf-8',
+        )
+        response['Content-Disposition'] = (
+            'attachment; filename="quadratech-calendar.ics"'
+        )
+        return response
