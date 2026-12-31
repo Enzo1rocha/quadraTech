@@ -6,9 +6,9 @@ from apps.reservations.api.views import (
     CancelReservationView,
     BulkReservationCreateView,
     CancelSeriesView,
-    MyCalendarIcsView, 
-    CalendarTokenManageView,  
-    PublicCalendarIcsView, 
+    MyCalendarIcsView,
+    CalendarTokenManageView,
+    PublicCalendarIcsView,
     EarlyReturnConfirmView
 )
 

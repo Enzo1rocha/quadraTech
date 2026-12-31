@@ -33,8 +33,7 @@ from apps.reservations.api.serializers import (
     ReservationCreateSerializer,
     BulkReservationCreateSerializer,
     CancelSeriesSerializer,
-    CalendarTokenSerializer,
-    CalendarTokenCreateResponseSerializer
+    CalendarTokenSerializer
 )
 
 from django.http import HttpResponse
@@ -248,7 +247,7 @@ class ReservationCalendarView(APIView):
                 'class': {
                     'id': str(r.class_obj.id),
                     'name': r.class_obj.acronym_and_year
-                }
+                } if r.class_obj else None
             })
 
         return Response(dict(calendar))
