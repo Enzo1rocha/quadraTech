@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 import uuid
 
 
@@ -445,3 +445,123 @@ def _classify_bulk_error(exc):
     if 'grade' in msg:
         return 'GRADE'
     return 'OTHER'
+
+
+def complete_finished_reservations(now=None):
+    """
+    Avança status de reservas conforme horário atual.
+
+    Regras:
+    - SCHEDULED → ONGOING quando start <= now < end
+    - SCHEDULED → DONE direto quando start e end já passaram (recuperação
+      de task atrasada)
+    - ONGOING → DONE quando now >= end
+    - Ao marcar DONE: auto-return de materiais PENDING (return_status=AUTO)
+    - Ao marcar DONE: ActivityLog(COMPLETE, RESERVATION)
+    - Não toca em CANCELED nem DONE
+
+    Ref: RF-RES-15, RN-09, CA-RES-11, CA-RES-12.
+    """
+    now = now or timezone.now()
+    today = now.date()
+
+    candidates = (
+        Reservation.objects
+        .filter(
+            status__in=[
+                Reservation.StatusChoices.SCHEDULED,
+                Reservation.StatusChoices.ONGOING,
+            ],
+            reservation_date__lte=today,
+        )
+        .select_related('venue', 'user')
+    )
+
+    started = 0
+    completed = 0
+    materials_returned = 0
+
+    for r in candidates:
+        start_dt = timezone.make_aware(
+            datetime.combine(r.reservation_date, r.start_time),
+            UTC,
+        )
+        end_dt = timezone.make_aware(
+            datetime.combine(r.reservation_date, r.end_time),
+            UTC,
+        )
+
+        if r.status == Reservation.StatusChoices.SCHEDULED:
+            if now >= end_dt:
+                materials_returned += _complete_reservation(r, now)
+                completed += 1
+            elif now >= start_dt:
+                r.status = Reservation.StatusChoices.ONGOING
+                r.save(update_fields=['status', 'updated_at'])
+                started += 1
+        elif r.status == Reservation.StatusChoices.ONGOING:
+            if now >= end_dt:
+                materials_returned += _complete_reservation(r, now)
+                completed += 1
+
+    return {
+        'started': started,
+        'completed': completed,
+        'materials_returned': materials_returned,
+    }
+
+
+def _complete_reservation(reservation, now):
+    """
+    Marca DONE + auto-return de materiais PENDING + log.
+
+    Retorna a quantidade de materiais retornados (para o resumo da task).
+    """
+    with transaction.atomic():
+        reservation.status = Reservation.StatusChoices.DONE
+        reservation.save(update_fields=['status', 'updated_at'])
+
+        pending = (
+            ReservationMaterial.objects
+            .select_for_update()
+            .filter(
+                reservation=reservation,
+                return_status=ReservationMaterial.ReturnStatus.PENDING,
+            )
+            .select_related('material')
+        )
+
+        count = 0
+        for rm in pending:
+            material = rm.material
+            material.available_quantity += rm.quantity
+            material.save(update_fields=['available_quantity', 'updated_at'])
+
+            rm.return_status = ReservationMaterial.ReturnStatus.AUTO
+            rm.returned_at = now
+            rm.save(update_fields=['return_status', 'returned_at'])
+
+            create_log(
+                user=reservation.user,
+                action_type=ActivityLog.ActionChoices.RETURN,
+                entity_type=ActivityLog.EntityChoices.MATERIAL,
+                entity_id=str(material.id),
+                description=(
+                    f'{reservation.user.name} devolveu {rm.quantity} de '
+                    f'{material.name} (conclusão automática)'
+                ),
+                icon='📦',
+            )
+            count += 1
+
+        create_log(
+            user=reservation.user,
+            action_type=ActivityLog.ActionChoices.COMPLETE,
+            entity_type=ActivityLog.EntityChoices.RESERVATION,
+            entity_id=reservation.id,
+            description=(
+                f'Reserva em {reservation.venue.name} concluída automaticamente'
+            ),
+            icon='✅',
+        )
+        return count

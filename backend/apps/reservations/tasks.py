@@ -1,20 +1,29 @@
-from celery import shared_task
-from services.reservation_service import complete_finished_reservations
 import logging
+
+from celery import shared_task
+
+from apps.reservations.services import complete_finished_reservations
 
 logger = logging.getLogger(__name__)
 
 
-@shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=5, max_retries=3)
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=5,
+    max_retries=3,
+)
 def complete_reservations_task(self):
-    try:
-        logger.info("Starting reservation completion task")
+    """
+    Task periódica que avança status de reservas.
 
-        result = complete_finished_reservations()
+    Ref: RF-RES-15, RN-09.
 
-        logger.info(f"Completed reservations: {result}")
-        return result
-
-    except Exception as e:
-        logger.error(f"Error in task: {e}")
-        raise self.retry(exc=e)
+    Nota: com autoretry_for, o Celery já captura exceções e
+    re-agenda automaticamente — não precisa de try/except com
+    self.retry().
+    """
+    logger.info('Starting reservation completion task')
+    result = complete_finished_reservations()
+    logger.info('Completed reservations: %s', result)
+    return result
