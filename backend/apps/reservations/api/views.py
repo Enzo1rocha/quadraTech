@@ -2,6 +2,8 @@ from rest_framework.generics import ListCreateAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from datetime import datetime
 from collections import defaultdict
 from apps.reservations.models import Reservation
@@ -27,6 +29,19 @@ from apps.users.permissions import (
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
 
 
+def _extract_error_message(exc):
+    """Extrai mensagem legível de ValidationError/APIException."""
+    if hasattr(exc, 'detail'):
+        detail = exc.detail
+        if isinstance(detail, str):
+            return detail
+        if isinstance(detail, dict):
+            if 'detail' in detail:
+                return str(detail['detail'])
+            return '; '.join(f'{k}: {v}' for k, v in detail.items())
+        if isinstance(detail, list):
+            return '; '.join(str(x) for x in detail)
+    return str(exc)
 
 
 class ReservationListCreateView(ListCreateAPIView):
@@ -242,13 +257,36 @@ class ReservationCalendarView(APIView):
 class CancelReservationView(APIView):
 
     permission_classes = [IsAuthenticated & (IsAdmin | IsTeacher | IsDirector | IsSupport)]
+
     def post(self, request, pk):
+        try:
+            reservation = (
+                Reservation.objects
+                .select_related('venue', 'user')
+                .get(id=pk)
+            )
+        except Reservation.DoesNotExist:
+            return Response(
+                {'detail': 'Reserva não encontrada'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Permission: owner OR ADMIN/DIRECTOR/SUPPORT
+        is_owner = reservation.user_id == request.user.id
+        can_cancel_any = request.user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
+
+        if not is_owner and not can_cancel_any:
+            return Response(
+                {'detail': 'Você não tem permissão para cancelar esta reserva.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         try:
-            reservation = Reservation.objects.get(id=pk)
-        except Reservation.DoesNotExist:
-            return Response({'detail': 'Reserva não encontrada'}, status=404)
+            cancel_reservation(reservation, request.user, reason='MANUAL')
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        cancel_reservation(reservation, request.user)
-
-        return Response({'detail': 'Reserva cancelada com sucesso'})
+        return Response({'detail': 'Reserva cancelada com sucesso.'})

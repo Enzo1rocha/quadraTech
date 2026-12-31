@@ -181,9 +181,29 @@ def create_reservation(data, *, user=None):
 
 
 @transaction.atomic
-def cancel_reservation(reservation, user):
+def cancel_reservation(reservation, user, *, reason='MANUAL'):
+    """
+    Cancela uma reserva individual. Terminal — não pode ser reativada.
 
+    - Devolve materiais ao inventário (return_status=AUTO)
+    - Marca cancel_reason
+    - Registra ActivityLog(RETURN, MATERIAL) por material
+    - Registra ActivityLog(CANCEL, RESERVATION)
+
+    Permissão NÃO é checada aqui — é responsabilidade do caller
+    (view). Este service é "trusted".
+
+    Ref: RF-RES-12, RN-08, RN-14.
+    """
     now = timezone.now()
+
+    if reservation.status == Reservation.StatusChoices.CANCELED:
+        raise ValidationError('Essa reserva já foi cancelada.')
+
+    if reservation.status == Reservation.StatusChoices.DONE:
+        raise ValidationError(
+            'Reserva já foi concluída e não pode ser cancelada.'
+        )
 
     end_datetime = timezone.make_aware(
         datetime.combine(reservation.reservation_date, reservation.end_time)
@@ -194,40 +214,48 @@ def cancel_reservation(reservation, user):
             'Não é possível cancelar uma reserva já finalizada.'
         )
 
-    if reservation.status == 'CANCELED':
-        raise ValidationError(
-            'Essa reserva já foi cancelada.'
-        )
-
-    reservation_materials = ReservationMaterial.objects.filter(
-        reservation=reservation
+    # Devolve materiais ao inventário
+    reservation_materials = (
+        ReservationMaterial.objects
+        .select_for_update()
+        .filter(reservation=reservation)
     )
 
     for rm in reservation_materials:
         material = rm.material
         material.available_quantity += rm.quantity
+        material.save(update_fields=['available_quantity', 'updated_at'])
+
+        rm.return_status = ReservationMaterial.ReturnStatus.AUTO
+        rm.returned_at = now
+        rm.save(update_fields=['return_status', 'returned_at'])
 
         create_log(
             user=user,
             action_type=ActivityLog.ActionChoices.RETURN,
             entity_type=ActivityLog.EntityChoices.MATERIAL,
             entity_id=str(material.id),
-            description=f"{user.name} cancelou a reserva de {rm.quantity} de {material.name}",
-            icon='📦'
+            description=(
+                f'{user.name} devolveu {rm.quantity} de {material.name} '
+                '(cancelamento de reserva)'
+            ),
+            icon='📦',
         )
 
-        material.save()
-
-    reservation.status = 'CANCELED'
-    reservation.save()
+    reservation.status = Reservation.StatusChoices.CANCELED
+    reservation.cancel_reason = reason
+    reservation.save(update_fields=['status', 'cancel_reason', 'updated_at'])
 
     create_log(
         user=user,
         action_type=ActivityLog.ActionChoices.CANCEL,
         entity_type=ActivityLog.EntityChoices.RESERVATION,
         entity_id=reservation.id,
-        description=f'{user.name} cancelou uma reserva em {reservation.venue.name}',
-        icon='❌'
+        description=(
+            f'{user.name} cancelou reserva em {reservation.venue.name} '
+            f'(motivo: {reason})'
+        ),
+        icon='❌',
     )
 
     return reservation
