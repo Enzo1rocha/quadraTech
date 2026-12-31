@@ -20,7 +20,8 @@ from apps.reservations.services import (
     bulk_create_reservations,
     cancel_series,
     generate_calendar_token,
-    revoke_calendar_token
+    revoke_calendar_token,
+    confirm_early_return,
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -527,3 +528,48 @@ class PublicCalendarIcsView(APIView):
         )
         response['Content-Disposition'] = 'inline'
         return response
+
+
+class EarlyReturnConfirmView(APIView):
+    """
+    Confirma devolução antecipada de materiais.
+
+    Ref: RF-RES-17.
+
+    Permissão: owner OR ADMIN/DIRECTOR/SUPPORT.
+    """
+    permission_classes = [
+        IsAuthenticated & (IsAdmin | IsDirector | IsTeacher | IsSupport)
+    ]
+
+    def post(self, request, pk):
+        try:
+            reservation = Reservation.objects.select_related(
+                'user', 'venue'
+            ).get(id=pk)
+        except Reservation.DoesNotExist:
+            return Response(
+                {'detail': 'Reserva não encontrada.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        is_owner = reservation.user_id == request.user.id
+        can_any = request.user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
+        if not is_owner and not can_any:
+            return Response(
+                {'detail': 'Você não tem permissão para confirmar '
+                           'devolução desta reserva.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            confirm_early_return(reservation, request.user)
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({
+            'detail': 'Devolução confirmada com sucesso.',
+        }, status=status.HTTP_200_OK)

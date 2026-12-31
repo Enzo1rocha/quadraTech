@@ -598,3 +598,59 @@ def revoke_calendar_token(user):
         user=user, is_active=True,
     ).update(is_active=False, revoked_at=timezone.now())
     return updated > 0
+
+
+@transaction.atomic
+def confirm_early_return(reservation, user):
+    """
+    Confirma devolução antecipada de materiais.
+
+    - Só permitido se reserva está SCHEDULED ou ONGOING
+    - Marca PENDING → CONFIRMED + returned_at=now
+    - Devolve available_quantity
+    - Logs ActivityLog(RETURN, MATERIAL)
+
+    Ref: RF-RES-17.
+    """
+    if reservation.status in (
+        Reservation.StatusChoices.DONE,
+        Reservation.StatusChoices.CANCELED,
+    ):
+        raise ValidationError(
+            'Não é possível confirmar devolução de reserva já finalizada.'
+        )
+
+    pending = (
+        ReservationMaterial.objects
+        .select_for_update()
+        .filter(
+            reservation=reservation,
+            return_status=ReservationMaterial.ReturnStatus.PENDING,
+        )
+        .select_related('material')
+    )
+
+    if not pending.exists():
+        raise ValidationError('Não há materiais pendentes para devolver.')
+
+    now = timezone.now()
+    for rm in pending:
+        material = rm.material
+        material.available_quantity += rm.quantity
+        material.save(update_fields=['available_quantity', 'updated_at'])
+
+        rm.return_status = ReservationMaterial.ReturnStatus.CONFIRMED
+        rm.returned_at = now
+        rm.save(update_fields=['return_status', 'returned_at'])
+
+        create_log(
+            user=user,
+            action_type=ActivityLog.ActionChoices.RETURN,
+            entity_type=ActivityLog.EntityChoices.MATERIAL,
+            entity_id=str(material.id),
+            description=(
+                f'{user.name} confirmou devolução antecipada de '
+                f'{rm.quantity} de {material.name}'
+            ),
+            icon='📦',
+        )

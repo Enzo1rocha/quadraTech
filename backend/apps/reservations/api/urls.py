@@ -8,7 +8,8 @@ from apps.reservations.api.views import (
     CancelSeriesView,
     MyCalendarIcsView, 
     CalendarTokenManageView,  
-    PublicCalendarIcsView,  
+    PublicCalendarIcsView, 
+    EarlyReturnConfirmView
 )
 
 urlpatterns = [
@@ -19,5 +20,6 @@ urlpatterns = [
     path('calendar/<str:token>.ics', PublicCalendarIcsView.as_view(), name='reservation-public-ics'),
     path('bulk/', BulkReservationCreateView.as_view(), name='reservation-bulk'),
     path('cancel-series/', CancelSeriesView.as_view(), name='reservation-cancel-series'),
+    path('<uuid:pk>/return/', EarlyReturnConfirmView.as_view(), name='reservation-return'),
     path('<uuid:pk>/cancel/', CancelReservationView.as_view()),
 ]
