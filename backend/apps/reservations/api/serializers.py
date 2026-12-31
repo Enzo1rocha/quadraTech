@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.reservations.models import Reservation
+from apps.reservations.models import Reservation, CalendarSubscriptionToken
 
 
 class ReservationMaterialSerializer(serializers.Serializer):
@@ -80,3 +80,43 @@ class BulkReservationCreateSerializer(serializers.Serializer):
 class CancelSeriesSerializer(serializers.Serializer):
     recurrence_group = serializers.UUIDField()
     from_date = serializers.DateField()
+
+
+class CalendarTokenSerializer(serializers.ModelSerializer):
+    """
+    Serializer para gerenciamento do token webcal do usuário.
+
+    Não expõe o token em si em listagens — só o status. O token
+    completo é retornado apenas na criação/rotação.
+    """
+    webcal_url = serializers.SerializerMethodField()
+    https_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CalendarSubscriptionToken
+        fields = ['id', 'is_active', 'created_at', 'last_accessed_at',
+                  'revoked_at', 'webcal_url', 'https_url']
+        read_only_fields = fields
+
+    def get_webcal_url(self, obj):
+        from django.conf import settings
+        base = settings.FRONTEND_URL.rstrip('/')
+        # webcal:// é o esquema usado por apps de calendário
+        if base.startswith('https://'):
+            base = 'webcal://' + base[len('https://'):]
+        elif base.startswith('http://'):
+            base = 'webcal://' + base[len('http://'):]
+        return f'{base}/api/reservations/calendar/{obj.token}.ics'
+
+    def get_https_url(self, obj):
+        from django.conf import settings
+        return f'{settings.FRONTEND_URL.rstrip("/")}/api/reservations/calendar/{obj.token}.ics'
+
+
+class CalendarTokenCreateResponseSerializer(serializers.Serializer):
+    """Resposta ao criar/regenerar token — inclui o token em si."""
+    id = serializers.UUIDField()
+    token = serializers.CharField()
+    webcal_url = serializers.CharField()
+    https_url = serializers.CharField()
+    created_at = serializers.DateTimeField()

@@ -5,8 +5,9 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from datetime import datetime
+from django.utils import timezone
 from collections import defaultdict
-from apps.reservations.models import Reservation
+from apps.reservations.models import Reservation, CalendarSubscriptionToken
 from apps.classes.models import Class
 from apps.users.models import User
 from apps.venues.models import Venue
@@ -18,6 +19,9 @@ from apps.reservations.services import (
     cancel_reservation,
     bulk_create_reservations,
     cancel_series,
+    generate_calendar_token,
+    revoke_calendar_token,
+    confirm_early_return,
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -29,7 +33,11 @@ from apps.reservations.api.serializers import (
     ReservationCreateSerializer,
     BulkReservationCreateSerializer,
     CancelSeriesSerializer,
+    CalendarTokenSerializer
 )
+
+from django.http import HttpResponse
+from apps.reservations.ics import generate_ics
 
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
@@ -239,7 +247,7 @@ class ReservationCalendarView(APIView):
                 'class': {
                     'id': str(r.class_obj.id),
                     'name': r.class_obj.acronym_and_year
-                }
+                } if r.class_obj else None
             })
 
         return Response(dict(calendar))
@@ -392,3 +400,175 @@ class BulkReservationCreateView(APIView):
             )
 
         return Response(result, status=status.HTTP_201_CREATED)
+
+
+class MyCalendarIcsView(APIView):
+    """
+    Exporta a agenda do usuário autenticado em .ics (nível 1).
+
+    - Retorna Content-Type: text/calendar; charset=utf-8
+    - Filename: quadratech-calendar.ics
+    - Exclui reservas CANCELED
+    - Ordenado por data/hora
+
+    Ref: RF-RES-20, CA-RES-13.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        reservations = (
+            Reservation.objects
+            .filter(user=request.user)
+            .exclude(status=Reservation.StatusChoices.CANCELED)
+            .select_related('venue', 'class_obj')
+            .order_by('reservation_date', 'start_time')
+        )
+
+        ics_content = generate_ics(
+            reservations,
+            cal_name=f'QuadraTech - {request.user.name}',
+        )
+
+        response = HttpResponse(
+            ics_content,
+            content_type='text/calendar; charset=utf-8',
+        )
+        response['Content-Disposition'] = (
+            'attachment; filename="quadratech-calendar.ics"'
+        )
+        return response
+
+
+class CalendarTokenManageView(APIView):
+    """
+    Gerencia o token webcal do usuário autenticado.
+
+    - GET: retorna status do token ativo (ou 404 se não houver)
+    - POST: cria novo token (revoga o anterior se existir)
+    - DELETE: revoga o token ativo
+
+    Ref: RF-RES-21.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        token = CalendarSubscriptionToken.objects.filter(
+            user=request.user, is_active=True,
+        ).first()
+        if not token:
+            return Response(
+                {'detail': 'Nenhum token ativo. Crie um via POST.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(CalendarTokenSerializer(token).data)
+
+    def post(self, request):
+        token = generate_calendar_token(request.user)
+        data = CalendarTokenSerializer(token).data
+        data['token'] = token.token  # expõe token só na criação
+        return Response(data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        revoked = revoke_calendar_token(request.user)
+        if not revoked:
+            return Response(
+                {'detail': 'Nenhum token ativo para revogar.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PublicCalendarIcsView(APIView):
+    """
+    Endpoint público (token-based) para assinatura webcal.
+
+    - Sem autenticação
+    - Token opaco identifica o usuário
+    - Atualiza last_accessed_at
+    - Exclui reservas CANCELED
+    - Retorna text/calendar
+
+    Ref: RF-RES-21, RN-31, CA-RES-14.
+    """
+    permission_classes = []
+    authentication_classes = []
+
+    def get(self, request, token):
+        try:
+            cal_token = CalendarSubscriptionToken.objects.select_related(
+                'user'
+            ).get(token=token, is_active=True)
+        except CalendarSubscriptionToken.DoesNotExist:
+            return Response(
+                {'detail': 'Token inválido ou revogado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Atualiza last_accessed_at
+        cal_token.last_accessed_at = timezone.now()
+        cal_token.save(update_fields=['last_accessed_at'])
+
+        reservations = (
+            Reservation.objects
+            .filter(user=cal_token.user)
+            .exclude(status=Reservation.StatusChoices.CANCELED)
+            .select_related('venue', 'class_obj')
+            .order_by('reservation_date', 'start_time')
+        )
+
+        ics_content = generate_ics(
+            reservations,
+            cal_name=f'QuadraTech - {cal_token.user.name}',
+        )
+
+        response = HttpResponse(
+            ics_content,
+            content_type='text/calendar; charset=utf-8',
+        )
+        response['Content-Disposition'] = 'inline'
+        return response
+
+
+class EarlyReturnConfirmView(APIView):
+    """
+    Confirma devolução antecipada de materiais.
+
+    Ref: RF-RES-17.
+
+    Permissão: owner OR ADMIN/DIRECTOR/SUPPORT.
+    """
+    permission_classes = [
+        IsAuthenticated & (IsAdmin | IsDirector | IsTeacher | IsSupport)
+    ]
+
+    def post(self, request, pk):
+        try:
+            reservation = Reservation.objects.select_related(
+                'user', 'venue'
+            ).get(id=pk)
+        except Reservation.DoesNotExist:
+            return Response(
+                {'detail': 'Reserva não encontrada.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        is_owner = reservation.user_id == request.user.id
+        can_any = request.user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
+        if not is_owner and not can_any:
+            return Response(
+                {'detail': 'Você não tem permissão para confirmar '
+                           'devolução desta reserva.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            confirm_early_return(reservation, request.user)
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({
+            'detail': 'Devolução confirmada com sucesso.',
+        }, status=status.HTTP_200_OK)

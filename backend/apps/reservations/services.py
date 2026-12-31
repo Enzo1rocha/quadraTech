@@ -14,8 +14,10 @@ from django.db import transaction
 from django.utils import timezone
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
-from datetime import datetime, timedelta
+from apps.reservations.models import CalendarSubscriptionToken
+from datetime import datetime, timedelta, UTC
 import uuid
+import secrets
 
 
 
@@ -445,3 +447,210 @@ def _classify_bulk_error(exc):
     if 'grade' in msg:
         return 'GRADE'
     return 'OTHER'
+
+
+def complete_finished_reservations(now=None):
+    """
+    Avança status de reservas conforme horário atual.
+
+    Regras:
+    - SCHEDULED → ONGOING quando start <= now < end
+    - SCHEDULED → DONE direto quando start e end já passaram (recuperação
+      de task atrasada)
+    - ONGOING → DONE quando now >= end
+    - Ao marcar DONE: auto-return de materiais PENDING (return_status=AUTO)
+    - Ao marcar DONE: ActivityLog(COMPLETE, RESERVATION)
+    - Não toca em CANCELED nem DONE
+
+    Ref: RF-RES-15, RN-09, CA-RES-11, CA-RES-12.
+    """
+    now = now or timezone.now()
+    today = now.date()
+
+    candidates = (
+        Reservation.objects
+        .filter(
+            status__in=[
+                Reservation.StatusChoices.SCHEDULED,
+                Reservation.StatusChoices.ONGOING,
+            ],
+            reservation_date__lte=today,
+        )
+        .select_related('venue', 'user')
+    )
+
+    started = 0
+    completed = 0
+    materials_returned = 0
+
+    for r in candidates:
+        start_dt = timezone.make_aware(
+            datetime.combine(r.reservation_date, r.start_time),
+            UTC,
+        )
+        end_dt = timezone.make_aware(
+            datetime.combine(r.reservation_date, r.end_time),
+            UTC,
+        )
+
+        if r.status == Reservation.StatusChoices.SCHEDULED:
+            if now >= end_dt:
+                materials_returned += _complete_reservation(r, now)
+                completed += 1
+            elif now >= start_dt:
+                r.status = Reservation.StatusChoices.ONGOING
+                r.save(update_fields=['status', 'updated_at'])
+                started += 1
+        elif r.status == Reservation.StatusChoices.ONGOING:
+            if now >= end_dt:
+                materials_returned += _complete_reservation(r, now)
+                completed += 1
+
+    return {
+        'started': started,
+        'completed': completed,
+        'materials_returned': materials_returned,
+    }
+
+
+def _complete_reservation(reservation, now):
+    """
+    Marca DONE + auto-return de materiais PENDING + log.
+
+    Retorna a quantidade de materiais retornados (para o resumo da task).
+    """
+    with transaction.atomic():
+        reservation.status = Reservation.StatusChoices.DONE
+        reservation.save(update_fields=['status', 'updated_at'])
+
+        pending = (
+            ReservationMaterial.objects
+            .select_for_update()
+            .filter(
+                reservation=reservation,
+                return_status=ReservationMaterial.ReturnStatus.PENDING,
+            )
+            .select_related('material')
+        )
+
+        count = 0
+        for rm in pending:
+            material = rm.material
+            material.available_quantity += rm.quantity
+            material.save(update_fields=['available_quantity', 'updated_at'])
+
+            rm.return_status = ReservationMaterial.ReturnStatus.AUTO
+            rm.returned_at = now
+            rm.save(update_fields=['return_status', 'returned_at'])
+
+            create_log(
+                user=reservation.user,
+                action_type=ActivityLog.ActionChoices.RETURN,
+                entity_type=ActivityLog.EntityChoices.MATERIAL,
+                entity_id=str(material.id),
+                description=(
+                    f'{reservation.user.name} devolveu {rm.quantity} de '
+                    f'{material.name} (conclusão automática)'
+                ),
+                icon='📦',
+            )
+            count += 1
+
+        create_log(
+            user=reservation.user,
+            action_type=ActivityLog.ActionChoices.COMPLETE,
+            entity_type=ActivityLog.EntityChoices.RESERVATION,
+            entity_id=reservation.id,
+            description=(
+                f'Reserva em {reservation.venue.name} concluída automaticamente'
+            ),
+            icon='✅',
+        )
+        return count
+
+
+def generate_calendar_token(user):
+    """
+    Gera um novo token webcal para o usuário.
+
+    - Se já existir token ativo, revoga
+    - Retorna o CalendarSubscriptionToken criado (com token em claro)
+    """
+    CalendarSubscriptionToken.objects.filter(
+        user=user, is_active=True,
+    ).update(is_active=False, revoked_at=timezone.now())
+
+    token_str = secrets.token_urlsafe(32)  # ~43 chars
+    return CalendarSubscriptionToken.objects.create(
+        user=user,
+        token=token_str,
+    )
+
+
+def revoke_calendar_token(user):
+    """
+    Revoga o token ativo do usuário (se houver).
+
+    Returns:
+        True se havia token ativo e foi revogado, False se não havia.
+    """
+    updated = CalendarSubscriptionToken.objects.filter(
+        user=user, is_active=True,
+    ).update(is_active=False, revoked_at=timezone.now())
+    return updated > 0
+
+
+@transaction.atomic
+def confirm_early_return(reservation, user):
+    """
+    Confirma devolução antecipada de materiais.
+
+    - Só permitido se reserva está SCHEDULED ou ONGOING
+    - Marca PENDING → CONFIRMED + returned_at=now
+    - Devolve available_quantity
+    - Logs ActivityLog(RETURN, MATERIAL)
+
+    Ref: RF-RES-17.
+    """
+    if reservation.status in (
+        Reservation.StatusChoices.DONE,
+        Reservation.StatusChoices.CANCELED,
+    ):
+        raise ValidationError(
+            'Não é possível confirmar devolução de reserva já finalizada.'
+        )
+
+    pending = (
+        ReservationMaterial.objects
+        .select_for_update()
+        .filter(
+            reservation=reservation,
+            return_status=ReservationMaterial.ReturnStatus.PENDING,
+        )
+        .select_related('material')
+    )
+
+    if not pending.exists():
+        raise ValidationError('Não há materiais pendentes para devolver.')
+
+    now = timezone.now()
+    for rm in pending:
+        material = rm.material
+        material.available_quantity += rm.quantity
+        material.save(update_fields=['available_quantity', 'updated_at'])
+
+        rm.return_status = ReservationMaterial.ReturnStatus.CONFIRMED
+        rm.returned_at = now
+        rm.save(update_fields=['return_status', 'returned_at'])
+
+        create_log(
+            user=user,
+            action_type=ActivityLog.ActionChoices.RETURN,
+            entity_type=ActivityLog.EntityChoices.MATERIAL,
+            entity_id=str(material.id),
+            description=(
+                f'{user.name} confirmou devolução antecipada de '
+                f'{rm.quantity} de {material.name}'
+            ),
+            icon='📦',
+        )
