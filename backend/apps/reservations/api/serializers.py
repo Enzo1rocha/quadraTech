@@ -60,3 +60,23 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
             })
 
         return attrs
+
+
+class BulkReservationCreateSerializer(serializers.Serializer):
+    class_id = serializers.UUIDField()
+    venue_id = serializers.UUIDField()
+    start_date = serializers.DateField()
+    end_date = serializers.DateField()
+    user_id = serializers.UUIDField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if attrs['start_date'] > attrs['end_date']:
+            raise serializers.ValidationError({
+                'end_date': 'end_date deve ser maior ou igual a start_date.',
+            })
+        return attrs
+
+
+class CancelSeriesSerializer(serializers.Serializer):
+    recurrence_group = serializers.UUIDField()
+    from_date = serializers.DateField()

@@ -8,12 +8,14 @@ from .validators import (
     validate_venue_status,
 )
 from apps.materials.models import Material
-from rest_framework.exceptions import ValidationError
+from apps.reservations.utils import _extract_error_message
+from rest_framework.exceptions import ValidationError, APIException
 from django.db import transaction
 from django.utils import timezone
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
-from datetime import datetime
+from datetime import datetime, timedelta
+import uuid
 
 
 
@@ -181,9 +183,29 @@ def create_reservation(data, *, user=None):
 
 
 @transaction.atomic
-def cancel_reservation(reservation, user):
+def cancel_reservation(reservation, user, *, reason='MANUAL'):
+    """
+    Cancela uma reserva individual. Terminal — não pode ser reativada.
 
+    - Devolve materiais ao inventário (return_status=AUTO)
+    - Marca cancel_reason
+    - Registra ActivityLog(RETURN, MATERIAL) por material
+    - Registra ActivityLog(CANCEL, RESERVATION)
+
+    Permissão NÃO é checada aqui — é responsabilidade do caller
+    (view). Este service é "trusted".
+
+    Ref: RF-RES-12, RN-08, RN-14.
+    """
     now = timezone.now()
+
+    if reservation.status == Reservation.StatusChoices.CANCELED:
+        raise ValidationError('Essa reserva já foi cancelada.')
+
+    if reservation.status == Reservation.StatusChoices.DONE:
+        raise ValidationError(
+            'Reserva já foi concluída e não pode ser cancelada.'
+        )
 
     end_datetime = timezone.make_aware(
         datetime.combine(reservation.reservation_date, reservation.end_time)
@@ -194,40 +216,232 @@ def cancel_reservation(reservation, user):
             'Não é possível cancelar uma reserva já finalizada.'
         )
 
-    if reservation.status == 'CANCELED':
-        raise ValidationError(
-            'Essa reserva já foi cancelada.'
-        )
-
-    reservation_materials = ReservationMaterial.objects.filter(
-        reservation=reservation
+    # Devolve materiais ao inventário
+    reservation_materials = (
+        ReservationMaterial.objects
+        .select_for_update()
+        .filter(reservation=reservation)
     )
 
     for rm in reservation_materials:
         material = rm.material
         material.available_quantity += rm.quantity
+        material.save(update_fields=['available_quantity', 'updated_at'])
+
+        rm.return_status = ReservationMaterial.ReturnStatus.AUTO
+        rm.returned_at = now
+        rm.save(update_fields=['return_status', 'returned_at'])
 
         create_log(
             user=user,
             action_type=ActivityLog.ActionChoices.RETURN,
             entity_type=ActivityLog.EntityChoices.MATERIAL,
             entity_id=str(material.id),
-            description=f"{user.name} cancelou a reserva de {rm.quantity} de {material.name}",
-            icon='📦'
+            description=(
+                f'{user.name} devolveu {rm.quantity} de {material.name} '
+                '(cancelamento de reserva)'
+            ),
+            icon='📦',
         )
 
-        material.save()
-
-    reservation.status = 'CANCELED'
-    reservation.save()
+    reservation.status = Reservation.StatusChoices.CANCELED
+    reservation.cancel_reason = reason
+    reservation.save(update_fields=['status', 'cancel_reason', 'updated_at'])
 
     create_log(
         user=user,
         action_type=ActivityLog.ActionChoices.CANCEL,
         entity_type=ActivityLog.EntityChoices.RESERVATION,
         entity_id=reservation.id,
-        description=f'{user.name} cancelou uma reserva em {reservation.venue.name}',
-        icon='❌'
+        description=(
+            f'{user.name} cancelou reserva em {reservation.venue.name} '
+            f'(motivo: {reason})'
+        ),
+        icon='❌',
     )
 
     return reservation
+
+
+@transaction.atomic
+def cancel_series(recurrence_group, from_date, user, *, reason='SERIES_CANCELED'):
+    """
+    Cancela todas as reservas SCHEDULED do grupo com
+    reservation_date >= from_date.
+
+    - Per-reservation errors são capturados (não interrompem a série)
+    - Materiais devolvidos via cancel_reservation (return_status=AUTO)
+    - Ref: RF-RES-13, RN-26, CA-RES-10.
+
+    Returns:
+        {
+            'recurrence_group': str(uuid),
+            'cancelled_count': int,
+            'cancelled': [{'id', 'reservation_date'}, ...],
+        }
+    """
+    reservations = (
+        Reservation.objects
+        .select_for_update()
+        .filter(
+            recurrence_group=recurrence_group,
+            reservation_date__gte=from_date,
+            status=Reservation.StatusChoices.SCHEDULED,
+        )
+        .select_related('venue')
+        .order_by('reservation_date')
+    )
+
+    cancelled = []
+
+    for r in reservations:
+        try:
+            cancel_reservation(r, user, reason=reason)
+            cancelled.append({
+                'id': str(r.id),
+                'reservation_date': r.reservation_date.isoformat(),
+            })
+        except ValidationError:
+            # Reserva pode ter sido cancelada em paralelo; segue
+            pass
+
+    return {
+        'recurrence_group': str(recurrence_group),
+        'cancelled_count': len(cancelled),
+        'cancelled': cancelled,
+    }
+
+
+def bulk_create_reservations(
+    *,
+    class_obj,
+    venue,
+    start_date,
+    end_date,
+    acting_user,
+    target_user,
+):
+    """
+    Gera reservas em lote para todas as ocorrências da turma no intervalo.
+
+    Regras (SRS):
+    - Só cria para datas que batem com class_obj.class_days
+    - Pula feriados com aviso (mesmo para ADMIN — RN-21)
+    - Pula conflitos com aviso
+    - is_recurring=True + recurrence_group comum em todas
+    - Per-reservation errors não interrompem o lote
+
+    Args:
+        class_obj: Class instance
+        venue: Venue instance
+        start_date, end_date: date objects (inclusive)
+        acting_user: User criando (para log/permissão)
+        target_user: User que será dono das reservas
+
+    Returns:
+        {
+            'recurrence_group': str(uuid),
+            'created': [{'id', 'reservation_date'}, ...],
+            'skipped': [{'date', 'reason', 'code'}, ...],
+            'summary': {'total_days', 'matching_days', 'created', 'skipped'},
+        }
+
+    Ref: RF-RES-11, RN-21, CA-RES-09.
+    """
+    if start_date > end_date:
+        raise ValidationError(
+            'start_date deve ser menor ou igual a end_date.'
+        )
+
+    if target_user is None:
+        raise ValidationError('Usuário é obrigatório.')
+
+    if not target_user.is_active:
+        raise ValidationError('Usuário está inativo.')
+
+    weekday_map = {
+        0: 'MON', 1: 'TUE', 2: 'WED', 3: 'THU',
+        4: 'FRI', 5: 'SAT', 6: 'SUN',
+    }
+
+    recurrence_group = uuid.uuid4()
+    created = []
+    skipped = []
+    total_days = (end_date - start_date).days + 1
+    matching_days = 0
+
+    current = start_date
+    while current <= end_date:
+        weekday = weekday_map[current.weekday()]
+
+        if weekday not in class_obj.class_days:
+            current += timedelta(days=1)
+            continue
+
+        matching_days += 1
+
+        # Feriado → sempre pula (RN-21)
+        holiday_name = get_holiday_name(current)
+        if holiday_name:
+            skipped.append({
+                'date': current.isoformat(),
+                'reason': f'Feriado: {holiday_name}',
+                'code': 'HOLIDAY',
+            })
+            current += timedelta(days=1)
+            continue
+
+        # Tenta criar
+        try:
+            data = {
+                'user': target_user,
+                'venue': venue,
+                'class_obj': class_obj,
+                'reservation_date': current,
+                'start_time': class_obj.start_time,
+                'end_time': class_obj.end_time,
+                'is_extra': False,
+                'justification': '',
+                'holiday_override': False,
+                'is_recurring': True,
+                'recurrence_group': recurrence_group,
+                'materials': [],
+            }
+            reservation = create_reservation(data, user=acting_user)
+            created.append({
+                'id': str(reservation.id),
+                'reservation_date': current.isoformat(),
+            })
+        except (ValidationError, APIException) as exc:
+            skipped.append({
+                'date': current.isoformat(),
+                'reason': _extract_error_message(exc),
+                'code': _classify_bulk_error(exc),
+            })
+
+        current += timedelta(days=1)
+
+    return {
+        'recurrence_group': str(recurrence_group),
+        'created': created,
+        'skipped': skipped,
+        'summary': {
+            'total_days': total_days,
+            'matching_days': matching_days,
+            'created': len(created),
+            'skipped': len(skipped),
+        },
+    }
+
+
+def _classify_bulk_error(exc):
+    msg = _extract_error_message(exc).lower()
+    if 'feriado' in msg:
+        return 'HOLIDAY'
+    if 'ocupada' in msg or 'já possui' in msg:
+        return 'CONFLICT'
+    if 'bloqueada' in msg or 'disponível' in msg or 'manutenção' in msg:
+        return 'VENUE_UNAVAILABLE'
+    if 'grade' in msg:
+        return 'GRADE'
+    return 'OTHER'

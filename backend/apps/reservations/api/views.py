@@ -2,19 +2,22 @@ from rest_framework.generics import ListCreateAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from datetime import datetime
 from collections import defaultdict
 from apps.reservations.models import Reservation
+from apps.classes.models import Class
+from apps.users.models import User
+from apps.venues.models import Venue
 from apps.reservations.validators import is_valid_date_range
-
-
-from apps.reservations.api.serializers import (
-    ReservationCreateSerializer
-)
+from apps.reservations.utils import _extract_error_message
 
 from apps.reservations.services import (
     create_reservation,
-    cancel_reservation
+    cancel_reservation,
+    bulk_create_reservations,
+    cancel_series,
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -22,11 +25,14 @@ from apps.users.permissions import (
     IsDirector,
     IsSupport
 )
+from apps.reservations.api.serializers import (
+    ReservationCreateSerializer,
+    BulkReservationCreateSerializer,
+    CancelSeriesSerializer,
+)
 
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
-
-
 
 
 class ReservationListCreateView(ListCreateAPIView):
@@ -242,13 +248,147 @@ class ReservationCalendarView(APIView):
 class CancelReservationView(APIView):
 
     permission_classes = [IsAuthenticated & (IsAdmin | IsTeacher | IsDirector | IsSupport)]
+
     def post(self, request, pk):
+        try:
+            reservation = (
+                Reservation.objects
+                .select_related('venue', 'user')
+                .get(id=pk)
+            )
+        except Reservation.DoesNotExist:
+            return Response(
+                {'detail': 'Reserva não encontrada'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Permission: owner OR ADMIN/DIRECTOR/SUPPORT
+        is_owner = reservation.user_id == request.user.id
+        can_cancel_any = request.user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
+
+        if not is_owner and not can_cancel_any:
+            return Response(
+                {'detail': 'Você não tem permissão para cancelar esta reserva.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         try:
-            reservation = Reservation.objects.get(id=pk)
-        except Reservation.DoesNotExist:
-            return Response({'detail': 'Reserva não encontrada'}, status=404)
+            cancel_reservation(reservation, request.user, reason='MANUAL')
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        cancel_reservation(reservation, request.user)
+        return Response({'detail': 'Reserva cancelada com sucesso.'})
 
-        return Response({'detail': 'Reserva cancelada com sucesso'})
+
+@extend_schema(
+    tags=['reservations'],
+    summary='Cancela uma série de reservas a partir de uma data',
+    request=CancelSeriesSerializer,
+)
+class CancelSeriesView(APIView):
+
+    permission_classes = [IsAuthenticated & (IsAdmin | IsDirector | IsTeacher)]
+
+    def post(self, request):
+        serializer = CancelSeriesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        recurrence_group = data['recurrence_group']
+        from_date = data['from_date']
+
+        # Verifica existência do grupo
+        first = Reservation.objects.filter(
+            recurrence_group=recurrence_group,
+        ).first()
+
+        if not first:
+            return Response(
+                {'detail': 'Grupo de reservas não encontrado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # TEACHER só pode cancelar suas próprias séries
+        if request.user.role == 'TEACHER':
+            if first.user_id != request.user.id:
+                return Response(
+                    {'detail': 'Você só pode cancelar suas próprias séries.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        result = cancel_series(recurrence_group, from_date, request.user)
+        return Response(result, status=status.HTTP_200_OK)
+
+
+@extend_schema(
+    tags=['reservations'],
+    summary='Gera reservas em lote a partir de uma turma',
+    request=BulkReservationCreateSerializer,
+)
+class BulkReservationCreateView(APIView):
+
+    permission_classes = [IsAuthenticated & (IsAdmin | IsDirector | IsTeacher)]
+
+    def post(self, request):
+        serializer = BulkReservationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        # Resolve class
+        try:
+            class_obj = Class.objects.get(id=data['class_id'])
+        except Class.DoesNotExist:
+            return Response(
+                {'detail': 'Turma não encontrada.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Resolve venue
+        try:
+            venue = Venue.objects.get(id=data['venue_id'])
+        except Venue.DoesNotExist:
+            return Response(
+                {'detail': 'Local não encontrado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Resolve target user
+        target_user_id = data.get('user_id')
+        if target_user_id and str(target_user_id) != str(request.user.id):
+            # Só ADMIN/DIRECTOR podem criar em lote para outra pessoa
+            if request.user.role not in ('ADMIN', 'DIRECTOR'):
+                return Response(
+                    {'detail': 'Você só pode gerar reservas em lote para si mesmo.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        if target_user_id:
+            try:
+                target_user = User.objects.get(id=target_user_id)
+            except User.DoesNotExist:
+                return Response(
+                    {'detail': 'Usuário não encontrado.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        else:
+            target_user = request.user
+
+        try:
+            result = bulk_create_reservations(
+                class_obj=class_obj,
+                venue=venue,
+                start_date=data['start_date'],
+                end_date=data['end_date'],
+                acting_user=request.user,
+                target_user=target_user,
+            )
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(result, status=status.HTTP_201_CREATED)
