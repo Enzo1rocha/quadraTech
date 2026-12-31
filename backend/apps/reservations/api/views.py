@@ -7,12 +7,14 @@ from rest_framework.exceptions import ValidationError
 from datetime import datetime
 from collections import defaultdict
 from apps.reservations.models import Reservation
+from apps.classes.models import Class
+from apps.users.models import User
+from apps.venues.models import Venue
 from apps.reservations.validators import is_valid_date_range
-
-
 from apps.reservations.api.serializers import (
     ReservationCreateSerializer
 )
+from apps.reservations.utils import _extract_error_message
 
 from apps.reservations.services import (
     create_reservation,
@@ -24,24 +26,18 @@ from apps.users.permissions import (
     IsDirector,
     IsSupport
 )
+from apps.reservations.services import (
+    create_reservation,
+    cancel_reservation,
+    bulk_create_reservations,
+)
+from apps.reservations.api.serializers import (
+    ReservationCreateSerializer,
+    BulkReservationCreateSerializer,
+)
 
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse, OpenApiExample, OpenApiTypes
-
-
-def _extract_error_message(exc):
-    """Extrai mensagem legível de ValidationError/APIException."""
-    if hasattr(exc, 'detail'):
-        detail = exc.detail
-        if isinstance(detail, str):
-            return detail
-        if isinstance(detail, dict):
-            if 'detail' in detail:
-                return str(detail['detail'])
-            return '; '.join(f'{k}: {v}' for k, v in detail.items())
-        if isinstance(detail, list):
-            return '; '.join(str(x) for x in detail)
-    return str(exc)
 
 
 class ReservationListCreateView(ListCreateAPIView):
@@ -290,3 +286,74 @@ class CancelReservationView(APIView):
             )
 
         return Response({'detail': 'Reserva cancelada com sucesso.'})
+
+
+@extend_schema(
+    tags=['reservations'],
+    summary='Gera reservas em lote a partir de uma turma',
+    request=BulkReservationCreateSerializer,
+)
+class BulkReservationCreateView(APIView):
+
+    permission_classes = [IsAuthenticated & (IsAdmin | IsDirector | IsTeacher)]
+
+    def post(self, request):
+        serializer = BulkReservationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        # Resolve class
+        try:
+            class_obj = Class.objects.get(id=data['class_id'])
+        except Class.DoesNotExist:
+            return Response(
+                {'detail': 'Turma não encontrada.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Resolve venue
+        try:
+            venue = Venue.objects.get(id=data['venue_id'])
+        except Venue.DoesNotExist:
+            return Response(
+                {'detail': 'Local não encontrado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Resolve target user
+        target_user_id = data.get('user_id')
+        if target_user_id and str(target_user_id) != str(request.user.id):
+            # Só ADMIN/DIRECTOR podem criar em lote para outra pessoa
+            if request.user.role not in ('ADMIN', 'DIRECTOR'):
+                return Response(
+                    {'detail': 'Você só pode gerar reservas em lote para si mesmo.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        if target_user_id:
+            try:
+                target_user = User.objects.get(id=target_user_id)
+            except User.DoesNotExist:
+                return Response(
+                    {'detail': 'Usuário não encontrado.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        else:
+            target_user = request.user
+
+        try:
+            result = bulk_create_reservations(
+                class_obj=class_obj,
+                venue=venue,
+                start_date=data['start_date'],
+                end_date=data['end_date'],
+                acting_user=request.user,
+                target_user=target_user,
+            )
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(result, status=status.HTTP_201_CREATED)
