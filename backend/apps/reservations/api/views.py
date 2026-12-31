@@ -22,6 +22,7 @@ from apps.reservations.services import (
     generate_calendar_token,
     revoke_calendar_token,
     confirm_early_return,
+    report_material_loss,
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -33,7 +34,8 @@ from apps.reservations.api.serializers import (
     ReservationCreateSerializer,
     BulkReservationCreateSerializer,
     CancelSeriesSerializer,
-    CalendarTokenSerializer
+    CalendarTokenSerializer,
+    ReportLossSerializer
 )
 
 from django.http import HttpResponse
@@ -571,4 +573,61 @@ class EarlyReturnConfirmView(APIView):
 
         return Response({
             'detail': 'Devolução confirmada com sucesso.',
+        }, status=status.HTTP_200_OK)
+
+
+class ReportLossView(APIView):
+    """
+    Reporta perda/avaria de material de uma reserva.
+
+    Ref: RF-RES-18, RN-24.
+    """
+    permission_classes = [
+        IsAuthenticated & (IsAdmin | IsDirector | IsTeacher | IsSupport)
+    ]
+
+    def post(self, request, pk):
+        serializer = ReportLossSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            reservation = Reservation.objects.select_related(
+                'user', 'venue'
+            ).get(id=pk)
+        except Reservation.DoesNotExist:
+            return Response(
+                {'detail': 'Reserva não encontrada.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        is_owner = reservation.user_id == request.user.id
+        can_any = request.user.role in ('ADMIN', 'DIRECTOR', 'SUPPORT')
+        if not is_owner and not can_any:
+            return Response(
+                {'detail': 'Você não tem permissão para reportar '
+                           'perda nesta reserva.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            rm, qty = report_material_loss(
+                reservation=reservation,
+                material_id=data['material_id'],
+                quantity=data['quantity'],
+                return_status=data['return_status'],
+                user=request.user,
+                notes=data.get('notes', ''),
+            )
+        except ValidationError as exc:
+            return Response(
+                {'detail': _extract_error_message(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({
+            'detail': f'{data["return_status"]} de {qty} registrado(s).',
+            'material_id': str(data['material_id']),
+            'quantity': qty,
+            'return_status': data['return_status'],
         }, status=status.HTTP_200_OK)
