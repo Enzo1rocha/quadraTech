@@ -5,8 +5,9 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from datetime import datetime
+from django.utils import timezone
 from collections import defaultdict
-from apps.reservations.models import Reservation
+from apps.reservations.models import Reservation, CalendarSubscriptionToken
 from apps.classes.models import Class
 from apps.users.models import User
 from apps.venues.models import Venue
@@ -18,6 +19,8 @@ from apps.reservations.services import (
     cancel_reservation,
     bulk_create_reservations,
     cancel_series,
+    generate_calendar_token,
+    revoke_calendar_token
 )
 from apps.users.permissions import (
     IsAdmin,
@@ -29,6 +32,8 @@ from apps.reservations.api.serializers import (
     ReservationCreateSerializer,
     BulkReservationCreateSerializer,
     CancelSeriesSerializer,
+    CalendarTokenSerializer,
+    CalendarTokenCreateResponseSerializer
 )
 
 from django.http import HttpResponse
@@ -431,4 +436,94 @@ class MyCalendarIcsView(APIView):
         response['Content-Disposition'] = (
             'attachment; filename="quadratech-calendar.ics"'
         )
+        return response
+
+
+class CalendarTokenManageView(APIView):
+    """
+    Gerencia o token webcal do usuário autenticado.
+
+    - GET: retorna status do token ativo (ou 404 se não houver)
+    - POST: cria novo token (revoga o anterior se existir)
+    - DELETE: revoga o token ativo
+
+    Ref: RF-RES-21.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        token = CalendarSubscriptionToken.objects.filter(
+            user=request.user, is_active=True,
+        ).first()
+        if not token:
+            return Response(
+                {'detail': 'Nenhum token ativo. Crie um via POST.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(CalendarTokenSerializer(token).data)
+
+    def post(self, request):
+        token = generate_calendar_token(request.user)
+        data = CalendarTokenSerializer(token).data
+        data['token'] = token.token  # expõe token só na criação
+        return Response(data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request):
+        revoked = revoke_calendar_token(request.user)
+        if not revoked:
+            return Response(
+                {'detail': 'Nenhum token ativo para revogar.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PublicCalendarIcsView(APIView):
+    """
+    Endpoint público (token-based) para assinatura webcal.
+
+    - Sem autenticação
+    - Token opaco identifica o usuário
+    - Atualiza last_accessed_at
+    - Exclui reservas CANCELED
+    - Retorna text/calendar
+
+    Ref: RF-RES-21, RN-31, CA-RES-14.
+    """
+    permission_classes = []
+    authentication_classes = []
+
+    def get(self, request, token):
+        try:
+            cal_token = CalendarSubscriptionToken.objects.select_related(
+                'user'
+            ).get(token=token, is_active=True)
+        except CalendarSubscriptionToken.DoesNotExist:
+            return Response(
+                {'detail': 'Token inválido ou revogado.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Atualiza last_accessed_at
+        cal_token.last_accessed_at = timezone.now()
+        cal_token.save(update_fields=['last_accessed_at'])
+
+        reservations = (
+            Reservation.objects
+            .filter(user=cal_token.user)
+            .exclude(status=Reservation.StatusChoices.CANCELED)
+            .select_related('venue', 'class_obj')
+            .order_by('reservation_date', 'start_time')
+        )
+
+        ics_content = generate_ics(
+            reservations,
+            cal_name=f'QuadraTech - {cal_token.user.name}',
+        )
+
+        response = HttpResponse(
+            ics_content,
+            content_type='text/calendar; charset=utf-8',
+        )
+        response['Content-Disposition'] = 'inline'
         return response

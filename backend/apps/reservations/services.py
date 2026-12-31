@@ -14,8 +14,10 @@ from django.db import transaction
 from django.utils import timezone
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
+from apps.reservations.models import CalendarSubscriptionToken
 from datetime import datetime, timedelta, UTC
 import uuid
+import secrets
 
 
 
@@ -565,3 +567,34 @@ def _complete_reservation(reservation, now):
             icon='✅',
         )
         return count
+
+
+def generate_calendar_token(user):
+    """
+    Gera um novo token webcal para o usuário.
+
+    - Se já existir token ativo, revoga
+    - Retorna o CalendarSubscriptionToken criado (com token em claro)
+    """
+    CalendarSubscriptionToken.objects.filter(
+        user=user, is_active=True,
+    ).update(is_active=False, revoked_at=timezone.now())
+
+    token_str = secrets.token_urlsafe(32)  # ~43 chars
+    return CalendarSubscriptionToken.objects.create(
+        user=user,
+        token=token_str,
+    )
+
+
+def revoke_calendar_token(user):
+    """
+    Revoga o token ativo do usuário (se houver).
+
+    Returns:
+        True se havia token ativo e foi revogado, False se não havia.
+    """
+    updated = CalendarSubscriptionToken.objects.filter(
+        user=user, is_active=True,
+    ).update(is_active=False, revoked_at=timezone.now())
+    return updated > 0
