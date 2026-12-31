@@ -654,3 +654,117 @@ def confirm_early_return(reservation, user):
             ),
             icon='📦',
         )
+
+
+@transaction.atomic
+def report_material_loss(
+    reservation, material_id, quantity, return_status, user, notes='',
+):
+    """
+    Reporta perda/avaria de material de uma reserva.
+
+    - return_status deve ser LOST ou DAMAGED
+    - Decrementa material.total_quantity (item inutilizado)
+    - available_quantity NÃO muda (já estava decrementado)
+    - Se quantity < rm.quantity, cria nova linha PENDING com o restante
+    - Logs ActivityLog(UPDATE, MATERIAL)
+
+    Ref: RF-RES-18, RN-24, CA-MAT-05.
+    """
+    if return_status not in (
+        ReservationMaterial.ReturnStatus.LOST,
+        ReservationMaterial.ReturnStatus.DAMAGED,
+    ):
+        raise ValidationError(
+            'return_status deve ser LOST ou DAMAGED.'
+        )
+
+    if reservation.status in (
+        Reservation.StatusChoices.DONE,
+        Reservation.StatusChoices.CANCELED,
+    ):
+        raise ValidationError(
+            'Não é possível reportar perda em reserva já finalizada.'
+        )
+
+    try:
+        rm = (
+            ReservationMaterial.objects
+            .select_for_update()
+            .select_related('material')
+            .get(
+                reservation=reservation,
+                material_id=material_id,
+                return_status=ReservationMaterial.ReturnStatus.PENDING,
+            )
+        )
+    except ReservationMaterial.DoesNotExist:
+        raise ValidationError('Material não está nesta reserva ou já foi processado.')
+    except ReservationMaterial.MultipleObjectsReturned:
+        raise ValidationError(
+            'Existem múltiplos registros pendentes para este material.'
+        )
+
+    if rm.return_status != ReservationMaterial.ReturnStatus.PENDING:
+        raise ValidationError(
+            f'Material já foi processado (status: {rm.return_status}).'
+        )
+
+    if quantity < 1:
+        raise ValidationError('Quantidade deve ser pelo menos 1.')
+
+    if quantity > rm.quantity:
+        raise ValidationError(
+            f'Quantidade ({quantity}) excede o total da reserva '
+            f'({rm.quantity}).'
+        )
+
+    material = rm.material
+    now = timezone.now()
+
+    if quantity < rm.quantity:
+        # Split: linha original vira LOST/DAMAGED, nova linha PENDING
+        remaining = rm.quantity - quantity
+
+        # Cria nova linha PENDING com o restante
+        ReservationMaterial.objects.create(
+            reservation=reservation,
+            material=material,
+            quantity=remaining,
+            return_status=ReservationMaterial.ReturnStatus.PENDING,
+        )
+
+        # Marca original como LOST/DAMAGED com qty reportada
+        rm.quantity = quantity
+        rm.return_status = return_status
+        rm.returned_at = now
+        rm.return_notes = notes
+        rm.save(update_fields=[
+            'quantity', 'return_status', 'returned_at', 'return_notes',
+        ])
+    else:
+        # Total reportado
+        rm.return_status = return_status
+        rm.returned_at = now
+        rm.return_notes = notes
+        rm.save(update_fields=['return_status', 'returned_at', 'return_notes'])
+
+    # Ajusta total_quantity (item está inutilizado)
+    material.total_quantity -= quantity
+    if material.total_quantity < 0:
+        material.total_quantity = 0
+    material.save(update_fields=['total_quantity', 'updated_at'])
+
+    create_log(
+        user=user,
+        action_type=ActivityLog.ActionChoices.UPDATE,
+        entity_type=ActivityLog.EntityChoices.MATERIAL,
+        entity_id=str(material.id),
+        description=(
+            f'{user.name} reportou {return_status} de {quantity} '
+            f'de {material.name}'
+        ),
+        icon='⚠️',
+    )
+
+    return rm, quantity

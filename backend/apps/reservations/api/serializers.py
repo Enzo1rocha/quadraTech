@@ -120,3 +120,12 @@ class CalendarTokenCreateResponseSerializer(serializers.Serializer):
     webcal_url = serializers.CharField()
     https_url = serializers.CharField()
     created_at = serializers.DateTimeField()
+
+
+class ReportLossSerializer(serializers.Serializer):
+    material_id = serializers.UUIDField()
+    quantity = serializers.IntegerField(min_value=1)
+    return_status = serializers.ChoiceField(
+        choices=['LOST', 'DAMAGED'],
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
