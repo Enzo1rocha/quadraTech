@@ -99,6 +99,12 @@ def handle_venue_status_change(venue, old_status_name, new_status_name, user):
         cancelled_count=len(cancelled_ids),
     )
 
+    notified = _notify_affected_teachers(
+        venue=venue,
+        new_status_name=new_status_name,
+        cancelled_ids=cancelled_ids,
+    )
+
     create_log(
         user=user,
         action_type=ActivityLog.ActionChoices.UPDATE,
@@ -117,6 +123,7 @@ def handle_venue_status_change(venue, old_status_name, new_status_name, user):
             'new_status': new_status_name,
             'cancelled_reservations': cancelled_ids,
             'ongoing_reservations': ongoing,
+            'notified_teachers': notified,
         },
     )
 
@@ -124,7 +131,69 @@ def handle_venue_status_change(venue, old_status_name, new_status_name, user):
         'cancelled_count': len(cancelled_ids),
         'ongoing_count': ongoing,
         'notice_id': str(notice.id) if notice else None,
+        'notified_teachers': notified,
     }
+
+
+def _notify_affected_teachers(venue, new_status_name, cancelled_ids):
+    """
+    Envia e-mail de manutenção para cada professor com reserva
+    cancelada.
+
+    Um e-mail por professor (não por reserva). Usa template
+    'maintenance' com contexto {name, venue_name, message}.
+
+    Ref: RF-VEN-06, RF-NTF-04.
+    """
+    from apps.notifications.services import notify
+
+    if not cancelled_ids:
+        return 0
+
+    cancelled_qs = (
+        Reservation.objects
+        .filter(id__in=cancelled_ids)
+        .select_related('user')
+    )
+
+    # Agrupa por usuário
+    by_user = {}
+    for r in cancelled_qs:
+        by_user.setdefault(r.user_id, []).append(r)
+
+    status_label = (
+        'manutenção' if new_status_name == VenueStatus.MAINTENANCE
+        else 'bloqueado'
+    )
+
+    notified = 0
+    for user_id, reservations in by_user.items():
+        teacher = reservations[0].user
+        count = len(reservations)
+
+        try:
+            notify(
+                channel='EMAIL',
+                recipient=teacher.email,
+                template='maintenance',
+                context={
+                    'name': teacher.name,
+                    'venue_name': venue.name,
+                    'message': (
+                        f'O local foi colocado em {status_label}. '
+                        f'Você tinha {count} reserva(s) futura(s) '
+                        'neste local que foram canceladas.'
+                    ),
+                },
+            )
+            notified += 1
+        except Exception:
+            logger.exception(
+                'Falha ao notificar %s sobre manutenção de %s',
+                teacher.email, venue.name,
+            )
+
+    return notified
 
 
 def _create_maintenance_notice(venue, new_status_name, user, cancelled_count):
