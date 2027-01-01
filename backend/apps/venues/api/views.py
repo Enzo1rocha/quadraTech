@@ -232,10 +232,25 @@ class VenueDetailView(generics.RetrieveUpdateDestroyAPIView):
         changes = []
         if instance.name != old_name:
             changes.append(f'nome: {old_name} → {instance.name}')
+
+        # Cascade só quando status realmente mudou
         if instance.venue_status.name != old_status:
             changes.append(
                 f'status: {old_status} → {instance.venue_status.name}'
             )
+
+            # Só dispara cascade se o novo status for MAINTENANCE ou BLOCKED
+            if instance.venue_status.name in ('MAINTENANCE', 'BLOCKED'):
+                from apps.venues.services import handle_venue_status_change
+                handle_venue_status_change(
+                    venue=instance,
+                    old_status_name=old_status,
+                    new_status_name=instance.venue_status.name,
+                    user=self.request.user,
+                )
+                # O cascade já loga o ActivityLog com metadata rica
+                # Não loga de novo no perform_update
+                return
 
         description = (
             f'{self.request.user.name} atualizou local {instance.name}'

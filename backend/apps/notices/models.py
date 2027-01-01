@@ -50,7 +50,7 @@ class Notice(models.Model):
         on_delete=models.PROTECT,
         related_name="notices"
     )
-    
+
     venue = models.ForeignKey(
         'venues.Venue',
         on_delete=models.PROTECT,
