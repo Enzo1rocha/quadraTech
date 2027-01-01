@@ -1,9 +1,21 @@
-from rest_framework.routers import DefaultRouter
-from apps.venues.api.views import VenueViewSet, VenueTypeViewSet, VenueStatusViewSet
+from django.urls import path
 
-router = DefaultRouter()
-router.register(r'venues', VenueViewSet)
-router.register(r'venue-types', VenueTypeViewSet)
-router.register(r'venue-statuses', VenueStatusViewSet)
+from .views import (
+    VenueListCreateView,
+    VenueDetailView,
+    VenueTypeListCreateView,
+    VenueTypeDetailView,
+    VenueStatusListCreateView,
+    VenueStatusDetailView,
+)
 
-urlpatterns = router.urls
+urlpatterns = [
+    path('venues/', VenueListCreateView.as_view(), name='venue-list-create'),
+    path('venues/<uuid:pk>/', VenueDetailView.as_view(), name='venue-detail'),
+
+    path('venue-types/', VenueTypeListCreateView.as_view(), name='venue-type-list-create'),
+    path('venue-types/<uuid:pk>/', VenueTypeDetailView.as_view(), name='venue-type-detail'),
+
+    path('venue-statuses/', VenueStatusListCreateView.as_view(), name='venue-status-list-create'),
+    path('venue-statuses/<uuid:pk>/', VenueStatusDetailView.as_view(), name='venue-status-detail'),
+]
