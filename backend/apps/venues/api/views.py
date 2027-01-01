@@ -13,6 +13,8 @@ from apps.venues.api.serializers import (
     VenueStatusSerializer,
     VenueTypeSerializer,
 )
+from apps.activity_logs.services import create_log
+from apps.activity_logs.models import ActivityLog
 
 
 # ============================================================
@@ -158,6 +160,20 @@ class VenueListCreateView(generics.ListCreateAPIView):
         return qs
 
 
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        create_log(
+            user=self.request.user,
+            action_type=ActivityLog.ActionChoices.CREATE,
+            entity_type=ActivityLog.EntityChoices.VENUE,
+            entity_id=instance.id,
+            description=(
+                f'{self.request.user.name} criou o local {instance.name}'
+            ),
+            icon='🏟️',
+        )
+
+
 class VenueDetailView(generics.RetrieveUpdateDestroyAPIView):
     """
     Detalhe/edição/soft-delete de local.
@@ -209,13 +225,44 @@ class VenueDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     @transaction.atomic
     def perform_update(self, serializer):
-        serializer.save()
-        # Nota: a lógica de cascade para status change virá no commit 5.
+        old_name = serializer.instance.name
+        old_status = serializer.instance.venue_status.name
+        instance = serializer.save()
+
+        changes = []
+        if instance.name != old_name:
+            changes.append(f'nome: {old_name} → {instance.name}')
+        if instance.venue_status.name != old_status:
+            changes.append(
+                f'status: {old_status} → {instance.venue_status.name}'
+            )
+
+        description = (
+            f'{self.request.user.name} atualizou local {instance.name}'
+            + (f' ({"; ".join(changes)})' if changes else '')
+        )
+
+        create_log(
+            user=self.request.user,
+            action_type=ActivityLog.ActionChoices.UPDATE,
+            entity_type=ActivityLog.EntityChoices.VENUE,
+            entity_id=instance.id,
+            description=description,
+            icon='✏️',
+        )
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        """
-        Soft delete: desativa o local sem removê-lo do banco.
-        """
         instance.is_active = False
         instance.save(update_fields=['is_active', 'updated_at'])
+
+        create_log(
+            user=self.request.user,
+            action_type=ActivityLog.ActionChoices.DELETE,
+            entity_type=ActivityLog.EntityChoices.VENUE,
+            entity_id=instance.id,
+            description=(
+                f'{self.request.user.name} desativou o local {instance.name}'
+            ),
+            icon='🗑️',
+        )
