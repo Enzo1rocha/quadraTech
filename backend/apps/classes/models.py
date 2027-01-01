@@ -69,6 +69,12 @@ class Class(models.Model):
 
     class Meta:
         ordering = ['acronym_and_year']
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(start_time__lt=models.F('end_time')),
+                name='class_start_time_before_end_time',
+            ),
+        ]
         indexes = [
             models.Index(fields=['is_active'], name='class_is_active_idx'),
             models.Index(fields=['shift'], name='class_shift_idx'),
