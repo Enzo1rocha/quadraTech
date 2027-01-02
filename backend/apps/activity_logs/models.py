@@ -19,6 +19,7 @@ class ActivityLog(models.Model):
     # Opções para entity_type baseadas nos seus apps
     class EntityChoices(models.TextChoices):
         CLASS = 'CLASS', 'Turma/Aula'
+        CLASS_SHIFT = 'CLASS_SHIFT', 'Turno de Aula'
         HELP_CENTER = 'HELP_CENTER', 'Centro de Ajuda'
         MATERIAL = 'MATERIAL', 'Material'
         NOTICE = 'NOTICE', 'Aviso'

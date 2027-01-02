@@ -15,7 +15,7 @@ from django.utils import timezone
 from apps.activity_logs.services import create_log
 from apps.activity_logs.models import ActivityLog
 from apps.reservations.models import CalendarSubscriptionToken
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta
 import uuid
 import secrets
 
@@ -484,13 +484,16 @@ def complete_finished_reservations(now=None):
     materials_returned = 0
 
     for r in candidates:
+        current_tz = timezone.get_current_timezone()
+
         start_dt = timezone.make_aware(
             datetime.combine(r.reservation_date, r.start_time),
-            UTC,
+            current_tz,
         )
+
         end_dt = timezone.make_aware(
             datetime.combine(r.reservation_date, r.end_time),
-            UTC,
+            current_tz,
         )
 
         if r.status == Reservation.StatusChoices.SCHEDULED:
