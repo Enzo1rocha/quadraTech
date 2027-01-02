@@ -31,7 +31,7 @@ class ComputedStatusTests(TestCase):
         return Reservation.objects.create(**defaults)
 
     def test_canceled_stays_canceled_always(self):
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = self._make(
             reservation_date=now.date(),
             start_time=(now - timedelta(hours=1)).time(),
@@ -49,7 +49,7 @@ class ComputedStatusTests(TestCase):
         self.assertEqual(r.computed_status, Reservation.StatusChoices.SCHEDULED)
 
     def test_ongoing_during(self):
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = self._make(
             reservation_date=now.date(),
             start_time=(now - timedelta(minutes=30)).time(),
@@ -66,7 +66,7 @@ class ComputedStatusTests(TestCase):
         self.assertEqual(r.computed_status, Reservation.StatusChoices.DONE)
 
     def test_at_exact_start_is_ongoing(self):
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         # Reserva começou exatamente agora
         r = Reservation.objects.create(
             user=self.user, venue=self.venue,
@@ -78,7 +78,7 @@ class ComputedStatusTests(TestCase):
 
     def test_at_exact_end_is_done(self):
         """No instante end_time, status já é DONE (start <= now <= end)."""
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = Reservation.objects.create(
             user=self.user, venue=self.venue,
             reservation_date=now.date(),
@@ -95,7 +95,7 @@ class ComputedStatusTests(TestCase):
 
     def test_does_not_persist_status(self):
         """computed_status é property — não muda reservation.status no banco."""
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = self._make(
             reservation_date=now.date(),
             start_time=(now - timedelta(minutes=30)).time(),

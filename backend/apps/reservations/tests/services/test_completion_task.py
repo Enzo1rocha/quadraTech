@@ -48,7 +48,7 @@ class CompletionStateTests(BaseCompletionTest):
 
     def test_reservation_in_progress_becomes_ongoing(self):
         """start_time no passado, end_time no futuro → ONGOING."""
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = Reservation.objects.create(
             user=self.teacher, venue=self.venue,
             reservation_date=now.date(),
@@ -61,7 +61,7 @@ class CompletionStateTests(BaseCompletionTest):
         self.assertEqual(result['started'], 1)
 
     def test_ongoing_reservation_becomes_done(self):
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
         r = Reservation.objects.create(
             user=self.teacher, venue=self.venue,
             reservation_date=now.date(),

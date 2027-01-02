@@ -85,20 +85,25 @@ class Reservation(models.Model):
         if self.status == self.StatusChoices.CANCELED:
             return self.StatusChoices.CANCELED
 
-        now = timezone.now()
+        now = timezone.localtime(timezone.now())
+
         start = timezone.make_aware(
-            datetime.combine(self.reservation_date, self.start_time)
+            datetime.combine(self.reservation_date, self.start_time),
+            timezone.get_current_timezone(),
         )
+
         end = timezone.make_aware(
-            datetime.combine(self.reservation_date, self.end_time)
+            datetime.combine(self.reservation_date, self.end_time),
+            timezone.get_current_timezone(),
         )
 
         if now < start:
             return self.StatusChoices.SCHEDULED
-        elif start <= now <= end:
+
+        elif start <= now < end:
             return self.StatusChoices.ONGOING
-        else:
-            return self.StatusChoices.DONE
+
+        return self.StatusChoices.DONE
 
 
 class ReservationMaterial(models.Model):
